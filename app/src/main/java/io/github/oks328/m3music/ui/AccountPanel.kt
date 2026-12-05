@@ -53,7 +53,6 @@ internal fun AccountPanel(
     var removing by remember { mutableStateOf<AccountItem?>(null) }
     var naming by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
-    var playLikedWhenLoaded by remember { mutableStateOf(false) }
     val collection = state.collection
     val page = if (collection == null) state.page else state.detail
     val editable = collection?.kind == AccountItemKind.PLAYLIST && (collection.editable || page.editable)
@@ -80,13 +79,6 @@ internal fun AccountPanel(
     val browseScroll = key(state.category) { rememberLazyListState() }
     val detailScroll = key(collection?.id) { rememberLazyListState() }
     val listState = if (collection == null) browseScroll else detailScroll
-    LaunchedEffect(playLikedWhenLoaded, state.category, state.page, state.loading, state.error) {
-        if (playLikedWhenLoaded && state.category == AccountCategory.LIKED_SONGS && !state.loading) {
-            val songs = state.page.items.mapNotNull { it.track }
-            if (songs.isNotEmpty() && state.error == null && !state.expired && state.profile != null) onPlaySongs(songs, 0)
-            playLikedWhenLoaded = false
-        }
-    }
     BackHandler(collection != null) { actions.back() }
     LaunchedEffect(state.profile, state.expired) {
         if (state.profile != null && !state.expired) actions.refresh()
@@ -96,7 +88,7 @@ internal fun AccountPanel(
             state.error, onAdd = addSong, onBack = { adding = false }, bottomClearance = bottomClearance, modifier = modifier)
         return
     }
-    LazyColumn(modifier.fillMaxWidth().collectionMotion(collection?.id), state = listState, verticalArrangement = Arrangement.spacedBy(if (collection == null) 4.dp else 12.dp),
+    LazyColumn(modifier.fillMaxWidth().collectionMotion(collection?.id), state = listState, verticalArrangement = Arrangement.spacedBy(4.dp),
         contentPadding = PaddingValues(bottom = 16.dp + bottomClearance)) {
         when {
             state.initializing -> item { LinearWavyProgressIndicator(Modifier.fillMaxWidth()) }
@@ -120,7 +112,7 @@ internal fun AccountPanel(
                     if (collection == null) item {
                         LibraryFilters(AccountCategory.entries, state.category,
                             label = { if (it == AccountCategory.ARTISTS) "Artists" else it.label },
-                            onSelect = { playLikedWhenLoaded = false; actions.category(it) })
+                            onSelect = actions.category)
                     }
                     if (collection != null) item {
                         CollectionHeader(collection.copy(artworkUrl = page.artworkUrl ?: collection.artworkUrl), page.items.mapNotNull { it.track }, page.continuation != null,
@@ -140,19 +132,22 @@ internal fun AccountPanel(
                             NewLibraryPlaylistButton(onClick = { name = ""; naming = true }, enabled = !state.mutating)
                         }
                         AccountCategory.LIKED_SONGS -> item {
-                            FilledTonalButton(onClick = { playLikedWhenLoaded = true },
-                                enabled = playbackConnected && (state.loading || page.items.any { it.track != null })) {
-                                Icon(painterResource(R.drawable.ic_play), null, Modifier.size(18.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Text("Play liked songs")
+                            val songs = page.items.mapNotNull { it.track }
+                            val hasMore = page.continuation != null
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                LibraryCollectionTitle("Liked songs", artwork = null, showArtwork = false,
+                                    metadata = songs.takeIf { it.isNotEmpty() }?.let {
+                                        "${it.size} ${if (it.size == 1) "song" else "songs"}${if (hasMore) " loaded" else ""}"
+                                    })
+                                CollectionPlaybackButtons(songs, hasMore, playbackConnected && !state.loading, onPlaySongs)
+                                Spacer(Modifier.height(4.dp))
                             }
                         }
                         else -> Unit
                     }
                     if (editable) item {
-                        FilledTonalButton(onClick = { adding = true }, enabled = !state.mutating,
-                            modifier = Modifier.fillMaxWidth()) {
-                            Icon(painterResource(R.drawable.ic_add_playlist), null)
+                        TextButton(onClick = { adding = true }, enabled = !state.mutating) {
+                            Icon(painterResource(R.drawable.ic_add_playlist), null, Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
                             Text("Add a song")
                         }

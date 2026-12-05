@@ -233,7 +233,7 @@ class MusicScreenTest {
         } }
         val searchTab = compose.onNode(hasText("Search") and hasClickAction())
         searchTab.performClick()
-        val field = compose.onNodeWithText("Songs, albums, or artists")
+        val field = compose.onNodeWithText("Search music")
         field.assertIsNotFocused()
         searchTab.performClick()
         field.assertIsFocused()
@@ -284,7 +284,7 @@ class MusicScreenTest {
             }
         }
         compose.onNodeWithText("Search").performClick()
-        compose.onNodeWithText("Songs, albums, or artists").performTextInput("Daft Punk")
+        compose.onNodeWithText("Search music").performTextInput("Daft Punk")
         compose.onNodeWithContentDescription("Submit search").performClick()
         compose.runOnIdle { assertEquals("Daft Punk", submitted) }
     }
@@ -298,7 +298,7 @@ class MusicScreenTest {
             }, {}, {}, {}, {})
         } }
         compose.onNodeWithText("Search").performClick()
-        compose.onNodeWithText("Songs, albums, or artists").performTextInput("Instant")
+        compose.onNodeWithText("Search music").performTextInput("Instant")
         compose.waitUntil(5_000) { state.value.query == "Instant" }
         compose.onNodeWithContentDescription("Play Instant result by Artist").assertIsDisplayed()
     }
@@ -412,6 +412,27 @@ class MusicScreenTest {
         compose.onNodeWithContentDescription("Song position").assertDoesNotExist()
         compose.onNodeWithContentDescription("Open now playing").assertIsDisplayed()
     }
+    @Test fun communityPlaylistSearchOpensTracklistAndReturnsToResults() {
+        val song = Track("abcdefghijk", "Playlist track", "Artist", null, 180)
+        val playlist = io.github.oks328.m3music.account.AccountItem("VLPLtest", "Community mix",
+            kind = io.github.oks328.m3music.account.AccountItemKind.PLAYLIST)
+        compose.setContent { M3MusicTheme {
+            MusicScreen(SearchState(query = "relapse", collections = listOf(playlist), hasSearched = true),
+                PlaybackState(connected = true), {}, {}, {}, {}, {}, loadDiscoveryCollection = {
+                    assertEquals(playlist.id, it)
+                    io.github.oks328.m3music.account.AccountPage(listOf(
+                        io.github.oks328.m3music.account.AccountItem(song.id, song.title,
+                            kind = io.github.oks328.m3music.account.AccountItemKind.SONG, track = song)))
+                })
+        } }
+        compose.onNodeWithText("Search").performClick()
+        compose.onNode(hasText("Community playlists") and hasClickAction()).performScrollTo().performClick()
+        compose.onNodeWithText("Community mix").performClick()
+        compose.onNodeWithContentDescription("Play Playlist track by Artist").performScrollTo().assertIsDisplayed()
+        androidx.test.espresso.Espresso.pressBack()
+        compose.onNodeWithText("Community mix").assertIsDisplayed()
+    }
+
     @Test fun searchFiltersOpenArtistAndAlbumPages() {
         val album = io.github.oks328.m3music.account.AccountItem("MPREtest", "Test album",
             kind = io.github.oks328.m3music.account.AccountItemKind.ALBUM)

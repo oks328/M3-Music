@@ -72,6 +72,8 @@ internal class MusicTypeStyles private constructor(private val assets: AssetMana
     val selectedNavigationLabel = baseline.labelMedium.googleSans(650, 98f, 0f, 48f)
     val compactTrackTitle = baseline.titleMedium.googleSans(650, 98f, 0f, 43f)
     val expandedTrackTitle = baseline.headlineMedium.heading2()
+    val lyricLine = baseline.headlineSmall.googleSans(weight = 430, width = 90f, roundness = 65f)
+    val activeLyricLine = baseline.headlineSmall.googleSans(weight = 740, width = 90f, roundness = 65f)
     val playbackTime = typography.labelMedium.copy(fontFeatureSettings = "tnum")
     val condensedPlayerTitle = baseline.headlineSmall.heading3()
 }

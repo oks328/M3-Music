@@ -16,7 +16,7 @@ import androidx.compose.runtime.setValue
 class AccountScreenTest {
     @get:Rule val compose = createComposeRule()
 
-    @Test fun libraryPlaybackWaitsForLikedSongsAndStartsOnlyOnce() {
+    @Test fun likedSongsPlaybackEnablesWhenTracksLoad() {
         val song = io.github.oks328.m3music.music.Track("abcdefghijk", "A liked song", "Artist", null, 180)
         var state by androidx.compose.runtime.mutableStateOf(AccountState(initializing = false, profile = AccountProfile("Listener")))
         var plays = 0
@@ -27,10 +27,10 @@ class AccountScreenTest {
         } }
         compose.onNodeWithText("Library").performClick()
         compose.onNodeWithText("Liked songs").performClick()
-        compose.onNodeWithText("Play liked songs").performClick()
+        compose.onNodeWithText("Play").assertIsNotEnabled()
         compose.runOnIdle { assertEquals(0, plays); state = state.copy(loading = false,
             page = AccountPage(listOf(AccountItem(song.id, song.title, kind = AccountItemKind.SONG, track = song)))) }
-        compose.waitForIdle()
+        compose.onNodeWithText("Play").performClick()
         compose.runOnIdle { assertEquals(1, plays); state = state.copy(message = "Refreshed") }
         compose.waitForIdle()
         compose.runOnIdle { assertEquals(1, plays) }
@@ -79,7 +79,7 @@ class AccountScreenTest {
         } }
         compose.onNodeWithText("Library").performClick()
         compose.onNode(hasText("Library") and hasClickAction()).assertIsSelected()
-        compose.onNodeWithText("Songs, albums, or artists").assertDoesNotExist()
+        compose.onNodeWithText("Search music").assertDoesNotExist()
         compose.onNodeWithText("My listening collection").performScrollTo().performClick()
         compose.runOnIdle { assertTrue(refreshed); assertEquals(playlist, opened) }
     }

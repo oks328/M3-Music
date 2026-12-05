@@ -43,7 +43,7 @@ internal fun CollectionHeader(
     onQueue: ((Boolean) -> Unit)? = null,
 ) {
     var menu by remember(item.id) { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             BackIconButton(onBack)
             Spacer(Modifier.weight(1f))
@@ -65,7 +65,8 @@ internal fun CollectionHeader(
             val duration = if (seconds > 0 && it.all { song -> song.durationSeconds > 0 }) " · ${seconds / 60} min" else ""
             "${it.size} ${if (it.size == 1) "song" else "songs"}${if (hasMore) " loaded" else ""}$duration"
         }
-        LibraryCollectionTitle(item.title, item.artworkUrl, item.subtitle, metadata)
+        LibraryCollectionTitle(item.title, item.artworkUrl, item.subtitle, metadata,
+            showArtwork = item.artworkUrl != null)
         CollectionPlaybackButtons(songs, hasMore, connected, onPlay, downloadAction)
         if (hasMore) Text("Play and Shuffle use the songs loaded below. Load more to include the rest.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -166,10 +167,9 @@ internal fun CollectionSongRow(track: Track, selected: Boolean, connected: Boole
     unlike: Boolean, removable: Boolean, onPlay: () -> Unit, onDownload: () -> Unit,
     onLike: () -> Unit, onRemove: () -> Unit) {
     var menu by remember(track.id) { mutableStateOf(false) }
-    Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f)) { SongRow(track, selected, connected, onClick = onPlay,
-            containerColor = MaterialTheme.colorScheme.secondaryContainer) }
+            containerColor = androidx.compose.ui.graphics.Color.Transparent, compact = true) }
         Box {
             IconButton(onClick = { menu = true }) { Icon(painterResource(R.drawable.ic_more), "More options for ${track.title}") }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
@@ -181,9 +181,7 @@ internal fun CollectionSongRow(track: Track, selected: Boolean, connected: Boole
             }
         }
     }
-    }
 }
-
 
 @Composable
 internal fun CollectionQueueActions(onQueue: (Boolean) -> Unit) {

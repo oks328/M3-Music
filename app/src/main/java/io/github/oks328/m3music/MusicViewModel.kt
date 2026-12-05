@@ -31,7 +31,15 @@ import io.github.oks328.m3music.downloads.OfflineDownloads
 import io.github.oks328.m3music.downloads.DownloadedCollection
 import io.github.oks328.m3music.downloads.DownloadStatus
 import io.github.oks328.m3music.library.LocalLibrary
+import io.github.oks328.m3music.music.LyricsRepository
+import io.github.oks328.m3music.ui.saveCover
+import java.io.File
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -91,7 +99,8 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), validatedNetwork())
 
     private val searchController = SearchController(viewModelScope, catalog::searchCollections,
-        isOnline = ::isOnline, searchCatalog = YouTubeMusicRepository::search)
+        isOnline = ::isOnline, searchPlaylists = catalog::searchCommunityPlaylists,
+        searchCatalog = YouTubeMusicRepository::search)
     val search = searchController.state
     suspend fun findTrackArtists(track: Track) = catalog.findTrackArtists(track)
     suspend fun findSongCollection(track: Track, kind: io.github.oks328.m3music.account.AccountItemKind) =
@@ -117,7 +126,56 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         override fun onEvents(player: Player, events: Player.Events) = updatePlayback()
     }
 
+    private fun prepareDownloadExtras(application: Application) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val lyrics = LyricsRepository(File(application.filesDir, "lyrics"), persistent = true)
+            val lyricCache = File(application.cacheDir, "lyrics")
+            var existing: Set<String>? = null
+            val checkedLyrics = mutableSetOf<String>()
+            val checkedCovers = mutableSetOf<String>()
+            combine(downloads.map { state -> state.copy(
+                items = state.items.filter { it.status == DownloadStatus.COMPLETED },
+                waitingForNetwork = false, error = null,
+            ) }.distinctUntilChanged(), homeNetwork) { state, network -> state to network }
+                .collectLatest { (state, network) ->
+                    if (state.loading) return@collectLatest
+                    val tracks = state.items.map { it.track }
+                    val previous = existing ?: tracks.map { it.id }.toSet().also { existing = it }
+                    if (network == null || (state.wifiOnly && connectivity?.isActiveNetworkMetered != false)) {
+                        checkedCovers.clear()
+                        checkedLyrics.clear()
+                        return@collectLatest
+                    }
+                    val covers = tracks.mapNotNull { it.artworkUrl } +
+                        (state.albums + state.playlists).mapNotNull { it.artworkUrl }
+                    for (url in covers.distinct()) {
+                        if (url in checkedCovers) continue
+                        try {
+                            saveCover(application, url)
+                            checkedCovers.add(url)
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            checkedCovers.add(url)
+                        }
+                    }
+                    for (track in tracks) {
+                        if (track.id in previous || track.id in checkedLyrics) continue
+                        try {
+                            lyrics.cached(track) ?: lyrics.restoreCached(track, lyricCache) ?: lyrics.fetch(track)
+                            checkedLyrics.add(track.id)
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            checkedLyrics.add(track.id)
+                        }
+                    }
+                }
+        }
+    }
+
     init {
+        prepareDownloadExtras(application)
         controllerFuture.addListener({
             if (!controllerFuture.isCancelled) {
                 try {

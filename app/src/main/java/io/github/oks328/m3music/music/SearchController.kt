@@ -33,6 +33,7 @@ class SearchController(
     private val scope: CoroutineScope,
     private val searchCollections: suspend (String) -> List<AccountItem> = { emptyList() },
     private val isOnline: () -> Boolean = { true },
+    private val searchPlaylists: suspend (String) -> List<AccountItem> = { emptyList() },
     private val searchCatalog: suspend (String) -> List<Track>,
 ) {
     private val mutableState = MutableStateFlow(SearchState())
@@ -63,17 +64,22 @@ class SearchController(
             try {
                 val songRequest = async { searchPart { searchCatalog(normalized) } }
                 val collectionRequest = async { searchPart { searchCollections(normalized) } }
+                val playlistRequest = async { searchPart { searchPlaylists(normalized) } }
                 val songs = songRequest.await()
                 val collections = collectionRequest.await()
+                val playlists = playlistRequest.await()
                 ensureActive()
-                if (songs.isFailure && collections.getOrNull().isNullOrEmpty()) throw requireNotNull(songs.exceptionOrNull())
-                val partialError = when {
-                    songs.isFailure -> "Couldn't load songs."
-                    collections.isFailure -> "Couldn't load albums and artists."
-                    else -> null
+                val entries = collections.getOrDefault(emptyList()) + playlists.getOrDefault(emptyList())
+                if (songs.isFailure && entries.isEmpty()) throw requireNotNull(songs.exceptionOrNull())
+                val unavailable = buildList {
+                    if (songs.isFailure) add("songs")
+                    if (collections.isFailure) add("albums and artists")
+                    if (playlists.isFailure) add("community playlists")
                 }
+                val partialError = unavailable.takeIf { it.isNotEmpty() }
+                    ?.joinToString(", ", prefix = "Couldn't load ", postfix = ".")
                 mutableState.value = SearchState(normalized, songs.getOrDefault(emptyList()), hasSearched = true,
-                    collections = collections.getOrDefault(emptyList()), partialError = partialError)
+                    collections = entries, partialError = partialError)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {

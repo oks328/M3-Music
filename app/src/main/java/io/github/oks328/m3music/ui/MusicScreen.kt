@@ -38,7 +38,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
-import coil.request.CachePolicy
+
 import androidx.compose.ui.platform.LocalContext
 import io.github.oks328.m3music.downloads.DownloadsState
 import io.github.oks328.m3music.downloads.DownloadEntry
@@ -356,7 +356,7 @@ fun MusicScreen(
                 value = query,
                 onValueChange = { query = it },
                 modifier = Modifier.fillMaxWidth().focusRequester(searchFocus),
-                label = { Text("Songs, albums, or artists") },
+                label = { Text("Search music") },
                 singleLine = true,
                 shape = RoundedCornerShape(24.dp),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -376,7 +376,7 @@ fun MusicScreen(
                 search.query == searchTerm && search.hasSearched && search.error == null && !search.offline
             ) {
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("All", "Songs", "Albums", "Artists").forEach { filter ->
+                    listOf("All", "Songs", "Albums", "Artists", "Community playlists").forEach { filter ->
                         FilterChip(selected = searchFilter == filter, onClick = {
                             searchFilter = filter
                             scope.launch { searchResultsScroll.scrollToItem(0) }
@@ -476,7 +476,8 @@ fun MusicScreen(
                     }
                     else -> {
                         val songs = if (searchFilter in listOf("All", "Songs")) search.tracks else emptyList()
-                        val groups = listOf("Albums" to AccountItemKind.ALBUM, "Artists" to AccountItemKind.ARTIST)
+                        val groups = listOf("Albums" to AccountItemKind.ALBUM, "Artists" to AccountItemKind.ARTIST,
+                            "Community playlists" to AccountItemKind.PLAYLIST)
                             .filter { (label, _) -> searchFilter == "All" || searchFilter == label }
                             .map { (label, kind) -> label to search.collections.filter { it.kind == kind } }
                         search.partialError?.let { message -> item {
@@ -585,6 +586,7 @@ fun MusicScreen(
                             onAddToPlaylist = { youtubeAddTrack = currentTrack },
                             onDownload = { onDownload(currentTrack) },
                             downloadEntry = downloads.items.firstOrNull { it.track.id == currentTrack.id },
+                            online = online,
                             onShuffle = onShuffle, onRepeat = onRepeat, onAutoplay = onAutoplay, onClose = { settlePlayer(false, 0f) },
                             swipeModifier = { enabled ->
                                 Modifier.playerSwipe(playerMotion, expandedPlayer, enabled, settlePlayer)
@@ -728,12 +730,25 @@ private fun PlaylistNameDialog(
 
 @Composable
 internal fun Artwork(url: String?, modifier: Modifier, offline: Boolean = false, large: Boolean = false, cornerRadius: androidx.compose.ui.unit.Dp = 12.dp) {
+    val context = LocalContext.current
+    val saved = remember(url, offline) { if (offline && url != null) savedCover(context, url) else null }
+    var localCover by remember(saved) { mutableStateOf(saved?.takeIf { it.isFile }) }
+    LaunchedEffect(saved, large) {
+        if (saved == null || localCover != null || !large || url == null) return@LaunchedEffect
+        try {
+            localCover = saveCover(context, url)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // The normal image request still provides the original thumbnail as a fallback.
+        }
+    }
     var useOriginal by remember(url, large, offline) { mutableStateOf(false) }
-    val requested = if (large && !offline && !useOriginal) largeArtworkUrl(url) else url
+    val requested = if (large && !useOriginal) largeArtworkUrl(url) else url
     Surface(modifier = modifier.clip(RoundedCornerShape(cornerRadius)),
         color = MaterialTheme.colorScheme.surfaceContainerHighest) {
-        if (url != null) AsyncImage(model = ImageRequest.Builder(LocalContext.current).data(requested)
-            .networkCachePolicy(if (offline) CachePolicy.DISABLED else CachePolicy.ENABLED).build(), contentDescription = null,
+        if (url != null) AsyncImage(model = ImageRequest.Builder(context).data(localCover ?: requested)
+            .build(), contentDescription = null,
             contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
             error = painterResource(R.drawable.ic_music_note), onError = { if (requested != url) useOriginal = true })
         else Box(contentAlignment = Alignment.Center) {

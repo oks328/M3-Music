@@ -32,6 +32,12 @@ internal class YouTubeAccountClient(
         albums.await() + artists.await()
     }
 
+    suspend fun searchCommunityPlaylists(query: String): List<AccountItem> {
+        val body = JSONObject().put("query", query).put("params", "EgeKAQQoAEABagwQDhAKEAMQBBAJEAU%3D")
+        return AccountResponseParser.searchCollections(post(null, "search", body), AccountItemKind.PLAYLIST)
+            .map { it.copy(editable = false) }
+    }
+
     suspend fun findArtist(name: String): AccountItem? =
         searchCollections(name, "Ig", AccountItemKind.ARTIST)
             .firstOrNull { it.title.trim().equals(name.trim(), ignoreCase = true) }
