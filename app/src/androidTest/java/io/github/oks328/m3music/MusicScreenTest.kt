@@ -332,7 +332,7 @@ class MusicScreenTest {
         compose.onNodeWithText("Queue").performClick()
         compose.onNodeWithText("Unavailable for Downloads queues").assertIsDisplayed()
         compose.onNodeWithContentDescription("Autoplay").assertIsNotEnabled()
-        compose.onNodeWithText("Autoplay next").assertDoesNotExist()
+        compose.onNodeWithText("Radio recommendations").assertDoesNotExist()
     }
 
     @Test fun offlineHomeOpensDownloads() {
@@ -429,7 +429,11 @@ class MusicScreenTest {
         compose.onNode(hasText("Community playlists") and hasClickAction()).performScrollTo().performClick()
         compose.onNodeWithText("Community mix").performClick()
         compose.onNodeWithContentDescription("Play Playlist track by Artist").performScrollTo().assertIsDisplayed()
-        androidx.test.espresso.Espresso.pressBack()
+        compose.onNodeWithContentDescription("More options for Playlist track").performScrollTo().performClick()
+        listOf("Play next", "Add to queue", "Add to playlist", "Go to artist", "Go to album", "Download")
+            .forEach { compose.onNodeWithText(it).assertIsDisplayed() }
+        compose.onNodeWithText("Add to queue").performClick()
+        compose.onNodeWithContentDescription("Back").performScrollTo().performClick()
         compose.onNodeWithText("Community mix").assertIsDisplayed()
     }
 
@@ -499,9 +503,12 @@ class MusicScreenTest {
         compose.onNodeWithText("Playlists").assertIsDisplayed()
         compose.onNodeWithText("Saved playlist").performClick()
         compose.onNodeWithText("Standalone song").assertDoesNotExist()
-        compose.onNodeWithText("Play", useUnmergedTree = true).performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Options for First playlist song").performScrollTo().performClick()
+        listOf("Play next", "Add to queue", "Add to playlist", "Go to artist", "Go to album", "Remove download")
+            .forEach { compose.onNodeWithText(it).assertIsDisplayed() }
+        compose.onAllNodesWithText("Play").onLast().performClick()
         compose.runOnIdle { assertEquals(listOf(first, second), queue) }
-        androidx.test.espresso.Espresso.pressBack()
+        compose.onNodeWithContentDescription("Back").performScrollTo().performClick()
         compose.onNodeWithText("Downloaded Songs").assertIsDisplayed()
     }
 
@@ -576,7 +583,7 @@ class MusicScreenTest {
         compose.onNodeWithContentDescription("More options for A song").performClick()
         compose.onNodeWithText("Go to album").performClick()
         compose.onNodeWithText("Linked album").assertIsDisplayed()
-        androidx.test.espresso.Espresso.pressBack()
+        compose.onNodeWithContentDescription("Back").performScrollTo().performClick()
         compose.onNodeWithContentDescription("More options for A song").assertIsDisplayed()
     }
 

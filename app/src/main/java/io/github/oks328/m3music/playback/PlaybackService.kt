@@ -44,7 +44,11 @@ class PlaybackService : MediaSessionService() {
     private var autoplayJob: Job? = null
     private var autoplayRequest: AutoplayRequest? = null
     private var retryAutoplayAtEnd = false
-    private data class AutoplayRequest(val artist: String, val title: String, val queuedIds: Set<String>)
+    private val radioCatalog = io.github.oks328.m3music.account.YouTubeAccountClient()
+    private data class RadioCursor(val seedId: String, val token: String)
+    private data class AutoplayRequest(val seedId: String, val queuedIds: Set<String>, val cursor: RadioCursor?)
+    private var nextRadioPage: RadioCursor? = null
+    private var queuedRadioTail: Pair<String, RadioCursor>? = null
 
     private val autoplayPreferenceListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == AutoplayEnabled) (session?.player as? ExoPlayer)?.let(::updateAutoplay)
@@ -143,11 +147,12 @@ class PlaybackService : MediaSessionService() {
         val queued = List(player.mediaItemCount, player::getMediaItemAt)
         if (queued.isDownloadQueue()) return null
         val last = player.currentTimeline.getLastWindowIndex(player.shuffleModeEnabled)
-        val metadata = queued.getOrNull(last)?.mediaMetadata ?: return null
-        val artist = metadata.artist?.toString().orEmpty().trim()
-        val title = metadata.title?.toString().orEmpty().trim()
-        if (artist.isEmpty() && title.isEmpty()) return null
-        return AutoplayRequest(artist, title, queued.map { it.mediaId }.toSet())
+        val tail = queued.getOrNull(last) ?: return null
+        val seed = tail.mediaId.takeIf { it.isNotBlank() } ?: return null
+        val cursor = queuedRadioTail?.takeIf {
+            it.first == tail.mediaMetadata.extras?.getString(QueueEntryId)
+        }?.second
+        return AutoplayRequest(seed, queued.map { it.mediaId }.toSet(), cursor)
     }
 
     private fun updateAutoplay(player: ExoPlayer) {
@@ -156,13 +161,23 @@ class PlaybackService : MediaSessionService() {
             retryAutoplayAtEnd = false
             autoplayRequest = request
             autoplayJob?.cancel()
+            nextRadioPage = null
             preview.value = AutoplayPreview(loading = request != null)
             if (request != null) autoplayJob = scope.launch {
                 val tracks = try {
-                    val suggestions = if (request.artist.isBlank()) emptyList()
-                    else YouTubeMusicRepository.search(request.artist).filterNot { it.id in request.queuedIds }
-                    if (suggestions.isNotEmpty() || request.title.isBlank()) suggestions.take(10)
-                    else YouTubeMusicRepository.search(request.title).filterNot { it.id in request.queuedIds }.take(10)
+                    val seed = request.cursor?.seedId ?: request.seedId
+                    var token = request.cursor?.token
+                    val seen = mutableSetOf<String>()
+                    val recommendations = linkedMapOf<String, Track>()
+                    for (pageIndex in 0 until 2) {
+                        val page = radioCatalog.songRadioPage(seed, token)
+                        page.tracks.filterNot { it.id in request.queuedIds }
+                            .forEach { recommendations.putIfAbsent(it.id, it) }
+                        token = page.continuation?.takeIf { it != token && seen.add(it) }
+                        if (token == null || recommendations.isNotEmpty()) break
+                    }
+                    nextRadioPage = token?.let { RadioCursor(seed, it) }
+                    recommendations.values.toList()
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
@@ -183,7 +198,11 @@ class PlaybackService : MediaSessionService() {
         preview.value = AutoplayPreview()
         val first = player.mediaItemCount
         val previousOrder = player.currentTimeline.queueOrder(player.shuffleModeEnabled)
-        player.addMediaItems(suggestions.map { it.queueItem(saved = false) })
+        val additions = suggestions.map { it.queueItem(saved = false) }
+        queuedRadioTail = nextRadioPage?.let { cursor ->
+            additions.last().mediaMetadata.extras?.getString(QueueEntryId)?.let { it to cursor }
+        }
+        player.addMediaItems(additions)
         if (player.shuffleModeEnabled) {
             setShuffleOrder(player, previousOrder + (first until player.mediaItemCount))
         }

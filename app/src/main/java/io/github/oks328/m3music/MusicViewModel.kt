@@ -333,6 +333,11 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     private fun savedTrackIds() = downloads.value.items
         .filter { it.status == DownloadStatus.COMPLETED }.map { it.track.id }.toSet()
 
+    suspend fun loadSongRadio(seed: Track): List<Track> {
+        val recommendations = catalog.songRadio(seed.id).filterNot { it.id == seed.id }
+        return if (recommendations.isEmpty()) emptyList() else listOf(seed) + recommendations
+    }
+
     fun toggleAutoplay() {
         val enabled = !mutablePlayback.value.autoplay
         playbackPreferences.edit().putBoolean(AutoplayEnabled, enabled).apply()

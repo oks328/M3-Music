@@ -35,6 +35,15 @@ internal fun BackIconButton(onClick: () -> Unit, description: String = "Back", t
 }
 
 @Composable
+internal fun CollectionTopActions(onBack: () -> Unit, actions: @Composable () -> Unit = {}) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        BackIconButton(onBack)
+        Spacer(Modifier.weight(1f))
+        actions()
+    }
+}
+
+@Composable
 internal fun CollectionHeader(
     item: AccountItem, songs: List<Track>, hasMore: Boolean, connected: Boolean,
     editable: Boolean, busy: Boolean, onBack: () -> Unit, onPlay: (List<Track>, Int) -> Unit,
@@ -44,9 +53,7 @@ internal fun CollectionHeader(
 ) {
     var menu by remember(item.id) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            BackIconButton(onBack)
-            Spacer(Modifier.weight(1f))
+        CollectionTopActions(onBack) {
             Box {
                 IconButton(onClick = { menu = true }) { Icon(painterResource(R.drawable.ic_more), "Collection options") }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
@@ -60,17 +67,22 @@ internal fun CollectionHeader(
                 }
             }
         }
-        val metadata = songs.takeIf { it.isNotEmpty() }?.let {
-            val seconds = it.sumOf { song -> song.durationSeconds.toLong() }
-            val duration = if (seconds > 0 && it.all { song -> song.durationSeconds > 0 }) " · ${seconds / 60} min" else ""
-            "${it.size} ${if (it.size == 1) "song" else "songs"}${if (hasMore) " loaded" else ""}$duration"
-        }
-        LibraryCollectionTitle(item.title, item.artworkUrl, item.subtitle, metadata,
-            showArtwork = item.artworkUrl != null)
+        CollectionTracklistTitle(item, songs, hasMore)
         CollectionPlaybackButtons(songs, hasMore, connected, onPlay, downloadAction)
         if (hasMore) Text("Play and Shuffle use the songs loaded below. Load more to include the rest.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
+}
+
+@Composable
+internal fun CollectionTracklistTitle(item: AccountItem, songs: List<Track>, hasMore: Boolean) {
+    val metadata = songs.takeIf { it.isNotEmpty() }?.let {
+        val seconds = it.sumOf { song -> song.durationSeconds.toLong() }
+        val duration = if (seconds > 0 && it.all { song -> song.durationSeconds > 0 }) " · ${seconds / 60} min" else ""
+        "${it.size} ${if (it.size == 1) "song" else "songs"}${if (hasMore) " loaded" else ""}$duration"
+    }
+    LibraryCollectionTitle(item.title, item.artworkUrl, item.subtitle, metadata,
+        showArtwork = item.artworkUrl != null)
 }
 
 @Composable
@@ -164,21 +176,17 @@ internal fun DownloadProgressRing(progress: Float?, modifier: Modifier = Modifie
 
 @Composable
 internal fun CollectionSongRow(track: Track, selected: Boolean, connected: Boolean, busy: Boolean,
-    unlike: Boolean, removable: Boolean, onPlay: () -> Unit, onDownload: () -> Unit,
+    unlike: Boolean, removable: Boolean, onPlay: () -> Unit,
+    songOptions: @Composable (Track, () -> Unit, @Composable (() -> Unit) -> Unit) -> Unit,
     onLike: () -> Unit, onRemove: () -> Unit) {
-    var menu by remember(track.id) { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f)) { SongRow(track, selected, connected, onClick = onPlay,
             containerColor = androidx.compose.ui.graphics.Color.Transparent, compact = true) }
-        Box {
-            IconButton(onClick = { menu = true }) { Icon(painterResource(R.drawable.ic_more), "More options for ${track.title}") }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                DropdownMenuItem(text = { Text("Download") }, onClick = { menu = false; onDownload() })
-                DropdownMenuItem(text = { Text(if (unlike) "Unlike on YouTube" else "Like on YouTube") }, enabled = !busy,
-                    onClick = { menu = false; onLike() })
-                if (removable) DropdownMenuItem(text = { Text("Remove from YouTube playlist") }, enabled = !busy,
-                    onClick = { menu = false; onRemove() })
-            }
+        songOptions(track, onPlay) { dismiss ->
+            DropdownMenuItem(text = { Text(if (unlike) "Unlike on YouTube" else "Like on YouTube") },
+                enabled = !busy, onClick = { dismiss(); onLike() })
+            if (removable) DropdownMenuItem(text = { Text("Remove from YouTube playlist") },
+                enabled = !busy, onClick = { dismiss(); onRemove() })
         }
     }
 }
@@ -194,7 +202,7 @@ internal fun CollectionQueueMenu(onQueue: (Boolean) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) {
-            Icon(painterResource(R.drawable.ic_more), "Queue options")
+            Icon(painterResource(R.drawable.ic_more), "Collection options")
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             CollectionQueueActions { next -> open = false; onQueue(next) }

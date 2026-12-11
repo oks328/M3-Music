@@ -49,7 +49,6 @@ import io.github.oks328.m3music.music.SearchState
 import io.github.oks328.m3music.music.Track
 import io.github.oks328.m3music.playback.PlaybackState
 import io.github.oks328.m3music.library.LibraryState
-import io.github.oks328.m3music.library.LocalPlaylist
 import io.github.oks328.m3music.account.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -71,13 +70,6 @@ fun MusicScreen(
     onWifiOnlyChanged: (Boolean) -> Unit = {},
     library: LibraryState = LibraryState(loading = false),
     onFavorite: (Track, Boolean) -> Unit = { _, _ -> },
-    onCreatePlaylist: (String, Track?) -> Unit = { _, _ -> },
-    onRenamePlaylist: (String, String) -> Unit = { _, _ -> },
-    onDeletePlaylist: (String) -> Unit = {},
-    onAddToPlaylist: (String, Track) -> Unit = { _, _ -> },
-    onRemovePlaylistSong: (String, String) -> Unit = { _, _ -> },
-    onMovePlaylistSong: (String, String, Int) -> Unit = { _, _, _ -> },
-    onClearHistory: () -> Unit = {},
     onDismissLibraryError: () -> Unit = {},
     onPlayPlaylist: (List<Track>, Int) -> Unit = { _, _ -> },
     onPlayDownloadedPlaylist: (List<Track>, Int) -> Unit = onPlayPlaylist,
@@ -104,6 +96,7 @@ fun MusicScreen(
     findArtist: (suspend (String) -> AccountItem?)? = null,
     findTrackArtists: (suspend (Track) -> List<AccountItem>)? = null,
     findSongCollection: (suspend (Track, AccountItemKind) -> AccountItem?)? = null,
+    loadSongRadio: (suspend (Track) -> List<Track>)? = null,
     onDownloadAlbum: (DownloadedCollection, List<Track>) -> Unit = { _, tracks -> tracks.forEach(onDownload) },
     onDownloadPlaylist: (DownloadedCollection, List<Track>) -> Unit = { _, tracks -> tracks.forEach(onDownload) },
     loadCollectionTracks: suspend (String, AccountPage, Boolean) -> List<Track> = { _, page, _ ->
@@ -114,7 +107,7 @@ fun MusicScreen(
     var destination by rememberSaveable { mutableStateOf("Home") }
     var librarySection by rememberSaveable { mutableStateOf("YouTube Music") }
     val showDownloads = destination == "Library" && librarySection == "Downloads"
-    val showAccountLibrary = destination == "Library" && librarySection == "YouTube Music"
+    val showAccountLibrary = destination == "Library" && !showDownloads
     val showLibrary = destination == "Library"
     val showHome = destination == "Home"
     var searchFilter by rememberSaveable { mutableStateOf("All") }
@@ -140,29 +133,26 @@ fun MusicScreen(
         if (destination == "Library" && librarySection != "YouTube Music") librarySection = "YouTube Music"
         else destination = "Home"
     }
-    var addTrack by remember { mutableStateOf<Track?>(null) }
     var youtubeAddTrack by remember { mutableStateOf<Track?>(null) }
-    var creating by remember { mutableStateOf(false) }
-    var createWithTrack by remember { mutableStateOf<Track?>(null) }
-    var renaming by remember { mutableStateOf<LocalPlaylist?>(null) }
-    var deleting by remember { mutableStateOf<LocalPlaylist?>(null) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var openedCatalog by remember { mutableStateOf<AccountItem?>(null) }
+    var radioSeed by remember { mutableStateOf<Track?>(null) }
     var returnToPlayer by remember { mutableStateOf(false) }
     var lookingUpSongCollection by remember { mutableStateOf(false) }
     val openSongCollection: (Track, AccountItemKind) -> Unit = { track, kind ->
         if (!lookingUpSongCollection) {
+            val source = destination to librarySection
             lookingUpSongCollection = true
             scope.launch {
                 val label = if (kind == AccountItemKind.ARTIST) "artist" else "album"
                 val error = try {
                     val collection = findSongCollection?.invoke(track, kind)
-                    if (collection != null && destination == "Search") {
+                    if (collection != null && source == (destination to librarySection)) {
                         returnToPlayer = false
                         openedCatalog = collection
                         null
-                    } else if (collection == null && destination == "Search") {
+                    } else if (collection == null && source == (destination to librarySection)) {
                         "Couldn't find the $label for ${track.title}."
                     } else null
                 } catch (cancelled: CancellationException) {
@@ -235,6 +225,26 @@ fun MusicScreen(
         onQueueTracks(tracks, next)
         scope.launch { snackbar.showSnackbar(if (next) "Playing next" else "Added to queue") }
     }
+    @Composable
+    fun CollectionSongOptions(track: Track, play: () -> Unit,
+        extra: @Composable (() -> Unit) -> Unit = {},
+    ) {
+        val entry = downloads.items.firstOrNull { it.track.id == track.id }
+        SongOptionsMenu(
+            if (showDownloads) "Options for ${track.title}" else "More options for ${track.title}",
+            playback.connected, entry, lookingUpSongCollection || !online,
+            onPlay = play,
+            onEnqueue = { queueTracks(listOf(track), false) },
+            onPlayNext = { queueTracks(listOf(track), true) },
+            onAddToPlaylist = { youtubeAddTrack = track },
+            onArtist = { openSongCollection(track, AccountItemKind.ARTIST) },
+            onAlbum = { openSongCollection(track, AccountItemKind.ALBUM) },
+            onDownload = { onDownload(track) },
+            onRemoveDownload = { onRemoveDownload(track.id) },
+            extraActions = extra,
+        )
+    }
+
     fun queueCollection(item: AccountItem, page: AccountPage, fromLibrary: Boolean, next: Boolean) {
         if (loadingQueueCollection) return
         loadingQueueCollection = true
@@ -299,7 +309,7 @@ fun MusicScreen(
                 Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp),
                     contentAlignment = Alignment.Center) {
                     Column(Modifier.widthIn(max = 448.dp).fillMaxWidth().padding(bottom = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (playback.track != null) {
                             CompactPlayer(playback, onTogglePlayback, onNext = onNext, onPrevious = onPrevious,
                                 onExpand = { settlePlayer(true, 0f) },
@@ -346,28 +356,42 @@ fun MusicScreen(
             }
             if (openedCatalog == null && showLibrary) {
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("YouTube Music", "Downloads", "On device").forEach { section ->
+                    listOf("YouTube Music", "Downloads").forEach { section ->
                         FilterChip(selected = librarySection == section, onClick = { librarySection = section },
                             label = { Text(section) })
                     }
                 }
             }
-            if (!showHome && !showLibrary && searchCollection == null && openedCatalog == null) OutlinedTextField(
+            if (!showHome && !showLibrary && searchCollection == null && openedCatalog == null) TextField(
                 value = query,
                 onValueChange = { query = it },
-                modifier = Modifier.fillMaxWidth().focusRequester(searchFocus),
-                label = { Text("Search music") },
+                modifier = Modifier.fillMaxWidth().focusRequester(searchFocus)
+                    .semantics { contentDescription = "Search music" },
+                placeholder = { Text("Search music") },
                 singleLine = true,
-                shape = RoundedCornerShape(24.dp),
+                shape = RoundedCornerShape(28.dp),
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
+                    unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
+                ),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { submit(searchTerm) }),
-                trailingIcon = {
-                    Row {
-                        if (query.isNotEmpty()) IconButton(onClick = { query = ""; requestSearch("") }) {
+                leadingIcon = {
+                    IconButton(onClick = {
+                        if (searchTerm.isEmpty()) {
+                            searchFocus.requestFocus()
+                            keyboard?.show()
+                        } else submit(searchTerm)
+                    }) {
+                        Icon(painterResource(R.drawable.ic_search), "Submit search")
+                    }
+                },
+                trailingIcon = if (query.isEmpty()) null else {
+                    {
+                        IconButton(onClick = { query = ""; requestSearch("") }) {
                             Icon(painterResource(R.drawable.ic_clear), "Clear search text")
-                        }
-                        IconButton(onClick = { submit(searchTerm) }, enabled = searchTerm.isNotEmpty()) {
-                            Icon(painterResource(R.drawable.ic_search), "Submit search")
                         }
                     }
                 },
@@ -384,11 +408,19 @@ fun MusicScreen(
                     }
                 }
             }
-            tabState.SaveableStateProvider(if (showLibrary) librarySection else destination) {
+            tabState.SaveableStateProvider(if (openedCatalog != null) "Opened catalog" else if (showLibrary) librarySection else destination) {
             val artist = openedCatalog
             if (artist != null) {
-                CatalogCollectionPanel(artist, loadDiscoveryCollection, playback, onPlayPlaylist,
-                    insets.calculateBottomPadding(),
+                val seed = radioSeed?.takeIf { artist.id == "radio:${it.id}" }
+                val load: suspend (String) -> AccountPage = if (seed == null) loadDiscoveryCollection else {
+                    { AccountPage(loadSongRadio?.invoke(seed).orEmpty().map { track ->
+                        AccountItem(track.id, track.title, kind = AccountItemKind.SONG, track = track)
+                    }) }
+                }
+                CatalogCollectionPanel(artist, load, playback, onPlayPlaylist,
+                    showDownload = seed == null,
+                    songOptions = { track, play -> CollectionSongOptions(track, play) },
+                    bottomClearance = insets.calculateBottomPadding(),
                     collectionDownload = { item, page -> collectionDownloadButton(item, page, false) },
                     queueCollection = { item, page, next -> queueCollection(item, page, false, next) },
                     onBack = {
@@ -402,32 +434,29 @@ fun MusicScreen(
                 DiscoveryPanel(account, loadDiscovery, loadDiscoveryCollection, playback, onPlayPlaylist,
                     insets.calculateBottomPadding(),
                     networkKey = homeNetworkKey,
+                    songOptions = { track, play -> CollectionSongOptions(track, play) },
                     collectionDownload = { item, page -> collectionDownloadButton(item, page, false) },
                     queueCollection = { item, page, next -> queueCollection(item, page, false, next) },
                     modifier = Modifier.weight(1f).fillMaxWidth())
             } else if (showAccountLibrary) {
                 AccountPanel(account, accountActions, playbackConnected = playback.connected,
-                    onPlaySongs = onPlayPlaylist, onDownload = onDownload,
+                    onPlaySongs = onPlayPlaylist, songOptions = { track, play, extra -> CollectionSongOptions(track, play, extra) },
                     collectionDownload = { item, page -> collectionDownloadButton(item, page, true) },
                     queueCollection = { item, page, next -> queueCollection(item, page, true, next) },
                     candidates = (search.tracks + library.favorites + downloads.items.map { it.track } + library.history).distinctBy { it.id },
                     playingTrackId = playback.track?.id,
                     bottomClearance = insets.calculateBottomPadding(),
                     modifier = Modifier.weight(1f).fillMaxWidth())
-            } else if (showLibrary && !showDownloads) {
-                LibraryPanel(library, playback, downloads, onPlay, onPlayPlaylist, onFavorite,
-                    onAdd = { addTrack = it }, onCreate = { createWithTrack = null; creating = true },
-                    onRename = { renaming = it }, onDelete = { deleting = it },
-                    onRemoveSong = onRemovePlaylistSong, onMoveSong = onMovePlaylistSong,
-                    onClearHistory = onClearHistory, onDownloadPlaylist = onDownloadPlaylist, onQueueTracks = ::queueTracks, bottomClearance = insets.calculateBottomPadding(), modifier = Modifier.weight(1f).fillMaxWidth())
             } else if (!showLibrary && searchCollection != null) {
                 CatalogCollectionPanel(searchCollection, loadDiscoveryCollection, playback, onPlayPlaylist,
                     insets.calculateBottomPadding(),
                     collectionDownload = { item, page -> collectionDownloadButton(item, page, false) },
                     queueCollection = { item, page, next -> queueCollection(item, page, false, next) },
+                    songOptions = { track, play -> CollectionSongOptions(track, play) },
                     onBack = { searchCollectionId = null }, modifier = Modifier.weight(1f).fillMaxWidth())
             } else if (showDownloads) {
                 DownloadsPanel(downloads, playback, onPlayDownloadedPlaylist, onDownload, onRemoveDownload,
+                    { track, play -> CollectionSongOptions(track, play) },
                     insets.calculateBottomPadding(),
                     Modifier.weight(1f).fillMaxWidth())
             } else LazyColumn(Modifier.weight(1f).fillMaxWidth()
@@ -487,29 +516,17 @@ fun MusicScreen(
                         if (songs.isEmpty() && groups.all { it.second.isEmpty() } && search.partialError == null) {
                             item { Text("No results found. Try a different search.") }
                         }
-                        groups.filter { it.second.isNotEmpty() }.forEach { (label, results) ->
-                            if (searchFilter == "All") item {
-                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text(label, style = MaterialTheme.typography.titleMedium)
-                                    if (results.size > 3) TextButton(onClick = {
-                                        searchFilter = label
-                                        scope.launch { searchResultsScroll.scrollToItem(0) }
-                                    }) { Text("See all") }
-                                }
-                            }
-                            items(if (searchFilter == "All") results.take(3) else results, key = { "${it.kind}:${it.id}" }) { item ->
-                                CatalogResultRow(item) {
-                                    onRememberSearch(searchTerm)
-                                    keyboard?.hide()
-                                    searchCollectionId = item.id
-                                }
+                        if (songs.isNotEmpty() && searchFilter == "All") item {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("Songs", style = MaterialTheme.typography.titleMedium)
+                                if (songs.size > 3) TextButton(onClick = {
+                                    searchFilter = "Songs"
+                                    scope.launch { searchResultsScroll.scrollToItem(0) }
+                                }) { Text("See all") }
                             }
                         }
-                        if (songs.isNotEmpty() && searchFilter == "All") {
-                            item { Text("Songs", style = MaterialTheme.typography.titleMedium) }
-                        }
-                        items(songs, key = { it.id }) { track ->
+                        items(if (searchFilter == "All") songs.take(3) else songs, key = { it.id }) { track ->
                             val entry = downloads.items.firstOrNull { it.track.id == track.id }
                             SearchSongResult(track, playback, entry, lookingUpSongCollection,
                                 onPlay = {
@@ -525,6 +542,25 @@ fun MusicScreen(
                                 onArtist = { openSongCollection(track, AccountItemKind.ARTIST) },
                                 onAlbum = { openSongCollection(track, AccountItemKind.ALBUM) },
                                 onDownload = { onDownload(track) })
+                        }
+                        groups.filter { it.second.isNotEmpty() }.forEach { (label, results) ->
+                            if (searchFilter == "All") item {
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text(label, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleMedium)
+                                    if (results.size > 3) TextButton(onClick = {
+                                        searchFilter = label
+                                        scope.launch { searchResultsScroll.scrollToItem(0) }
+                                    }) { Text("See all") }
+                                }
+                            }
+                            items(if (searchFilter == "All") results.take(3) else results, key = { "${it.kind}:${it.id}" }) { item ->
+                                CatalogResultRow(item) {
+                                    onRememberSearch(searchTerm)
+                                    keyboard?.hide()
+                                    searchCollectionId = item.id
+                                }
+                            }
                         }
                     }
                 }
@@ -584,6 +620,17 @@ fun MusicScreen(
                             } else null,
                             onFavorite = { onFavorite(currentTrack, library.favorites.none { it.id == currentTrack.id }) },
                             onAddToPlaylist = { youtubeAddTrack = currentTrack },
+                            onStartRadio = if (!online || loadSongRadio == null) null else {
+                                {
+                                    radioSeed = currentTrack
+                                    openedCatalog = AccountItem(
+                                        "radio:${currentTrack.id}", "Radio of ${currentTrack.title}",
+                                        kind = AccountItemKind.PLAYLIST, artworkUrl = currentTrack.artworkUrl,
+                                    )
+                                    returnToPlayer = true
+                                    settlePlayer(false, 0f)
+                                }
+                            },
                             onDownload = { onDownload(currentTrack) },
                             downloadEntry = downloads.items.firstOrNull { it.track.id == currentTrack.id },
                             online = online,
@@ -648,36 +695,7 @@ fun MusicScreen(
     youtubeAddTrack?.let { track ->
         YouTubePlaylistPicker(track, accountActions, onDismiss = { youtubeAddTrack = null })
     }
-    addTrack?.let { track ->
-        AlertDialog(onDismissRequest = { addTrack = null }, title = { Text("Add to playlist") },
-            text = {
-                Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
-                    Text(track.title, style = MaterialTheme.typography.titleMedium)
-                    library.playlists.forEach { playlist ->
-                        val contains = playlist.tracks.any { it.id == track.id }
-                        TextButton(enabled = !contains, onClick = { onAddToPlaylist(playlist.id, track); addTrack = null }) {
-                            Text(if (contains) "${playlist.name} · Already added" else playlist.name)
-                        }
-                    }
-                    TextButton(onClick = { createWithTrack = track; addTrack = null; creating = true }) { Text("New playlist") }
-                }
-            }, confirmButton = { TextButton(onClick = { addTrack = null }) { Text("Done") } })
-    }
-    if (creating || renaming != null) {
-        val editing = renaming
-        PlaylistNameDialog(editing?.name.orEmpty(), editing != null,
-            onDismiss = { creating = false; renaming = null; createWithTrack = null },
-            onConfirm = { name ->
-                if (editing == null) onCreatePlaylist(name, createWithTrack) else onRenamePlaylist(editing.id, name)
-                creating = false; renaming = null; createWithTrack = null
-            })
-    }
-    deleting?.let { playlist ->
-        AlertDialog(onDismissRequest = { deleting = null }, title = { Text("Delete ${playlist.name}?") },
-            text = { Text("Only this playlist will be removed. Your favorites and downloaded songs will stay.") },
-            confirmButton = { TextButton(onClick = { onDeletePlaylist(playlist.id); deleting = null }) { Text("Delete playlist") } },
-            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Keep playlist") } })
-    }
+
 }
 
 @Composable

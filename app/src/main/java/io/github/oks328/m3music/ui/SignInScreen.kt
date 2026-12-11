@@ -23,7 +23,7 @@ internal fun SignInScreen(state: AccountState, onSignIn: () -> Unit) {
             contentAlignment = Alignment.Center) {
             Surface(Modifier.widthIn(max = 440.dp).fillMaxWidth(), shape = RoundedCornerShape(32.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-                Column(Modifier.padding(28.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     Icon(painterResource(R.drawable.ic_music_note), null, Modifier.size(40.dp),
                         tint = MaterialTheme.colorScheme.primary)
                     Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineLarge)
@@ -34,8 +34,12 @@ internal fun SignInScreen(state: AccountState, onSignIn: () -> Unit) {
                         Text(if (state.expired) "Reconnect your Google account to continue."
                             else "Sign in with Google to open your YouTube Music library.")
                         state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                        Button(onClick = onSignIn) {
-                            Text(if (state.expired) "Reconnect Google account" else "Sign in with Google")
+                        Button(
+                            onClick = onSignIn,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        ) {
+                            Text(if (state.expired) "Reconnect Google account" else "Sign in with Google",
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                         }
                     }
                 }

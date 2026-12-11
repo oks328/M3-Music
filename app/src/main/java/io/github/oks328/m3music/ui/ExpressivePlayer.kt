@@ -16,6 +16,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.GenericShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -25,6 +26,8 @@ import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.onClick
 import io.github.oks328.m3music.playback.RepeatMode
 import io.github.oks328.m3music.downloads.DownloadEntry
 import io.github.oks328.m3music.downloads.DownloadStatus
@@ -50,14 +53,15 @@ internal fun ExpressivePlayer(state: PlaybackState, favorite: Boolean, onToggle:
     onRemoveQueueItem: (Int) -> Unit = {},
     onSaveQueue: (() -> Unit)? = null,
     online: Boolean = true,
+    onStartRadio: (() -> Unit)? = null,
 ) {
     val track = state.track ?: return
     val (swipe, swipeLayer, skipPrevious, skipNext) = rememberTrackSwipe(
         state.queueEntryIds.getOrNull(state.queueIndex) ?: track.id,
         state.canPrevious, state.canNext, onPrevious, onNext)
     val type = LocalMusicTypeStyles.current
-    val playbackControls: @Composable () -> Unit = {
-        PlayerPlaybackControls(state, onSeek, onToggle, skipPrevious, skipNext, onShuffle, onRepeat)
+    val playbackControls: @Composable (Boolean) -> Unit = { compact ->
+        PlayerPlaybackControls(state, onSeek, onToggle, skipPrevious, skipNext, onShuffle, onRepeat, compact)
     }
     var panel by remember { mutableStateOf(PlayerPanel.PLAYER) }
     val queueVisible = panel == PlayerPanel.QUEUE
@@ -120,13 +124,14 @@ internal fun ExpressivePlayer(state: PlaybackState, favorite: Boolean, onToggle:
             } else if (activePanel == PlayerPanel.LYRICS) {
                 LyricsPanel(state, online, downloadEntry?.status == DownloadStatus.COMPLETED, onSeek, playbackControls)
             } else BoxWithConstraints(Modifier.fillMaxSize()) {
+                val titleLines = if (maxHeight < 380.dp) 1 else 2
                 val compact = maxHeight < 470.dp || maxWidth < 300.dp || LocalDensity.current.fontScale >= 1.3f
                 Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally) {
-                    BoxWithConstraints(Modifier.fillMaxWidth().weight(1f, fill = false).then(swipe),
+                    BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).padding(vertical = 4.dp).then(swipe),
                         contentAlignment = Alignment.Center) {
                         val artworkSize = minOf(maxWidth, maxHeight, 420.dp)
-                        if (artworkSize >= 64.dp) {
+                        if (artworkSize >= 48.dp) {
                             Artwork(track.artworkUrl, Modifier.size(artworkSize).then(swipeLayer), state.offline || downloadEntry?.status == DownloadStatus.COMPLETED, large = true,
                                 cornerRadius = 28.dp)
                         }
@@ -135,7 +140,7 @@ internal fun ExpressivePlayer(state: PlaybackState, favorite: Boolean, onToggle:
                         .padding(top = 12.dp, bottom = 4.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(track.title, style = if (compact) type.condensedPlayerTitle else type.expandedTrackTitle,
-                            maxLines = if (compact) 1 else 2, overflow = TextOverflow.Ellipsis)
+                            maxLines = titleLines, overflow = TextOverflow.Ellipsis)
                         if (track.artist.isNotBlank()) {
                             val opensArtist = onArtist != null
                             Text(track.artist, style = MaterialTheme.typography.titleMedium, maxLines = 1,
@@ -159,18 +164,37 @@ internal fun ExpressivePlayer(state: PlaybackState, favorite: Boolean, onToggle:
                             TextButton(onClick = onRetry) { Text("Retry playback") }
                         }
                     }
-                    playbackControls()
+                    playbackControls(compact)
                     Column(
                         Modifier.widthIn(max = 420.dp).fillMaxWidth()
                             .padding(top = if (compact) 4.dp else 12.dp, bottom = 4.dp),
                         verticalArrangement = Arrangement.spacedBy(if (compact) 0.dp else 4.dp),
                     ) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            FilledTonalButton(onClick = { panel = PlayerPanel.QUEUE }, Modifier.weight(1f)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            val outer = 24.dp
+                            val inner = 8.dp
+                            val leading = RoundedCornerShape(outer, inner, inner, outer)
+                            val trailing = RoundedCornerShape(inner, outer, outer, inner)
+                            val action = Modifier.weight(1f).heightIn(min = 48.dp)
+                            val actionPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                            FilledTonalButton(onClick = { panel = PlayerPanel.QUEUE }, action, shape = leading,
+                                contentPadding = actionPadding) {
                                 Text("Queue")
                             }
-                            FilledTonalButton(onClick = { panel = PlayerPanel.LYRICS }, Modifier.weight(1f)) {
+                            FilledTonalButton(onClick = { panel = PlayerPanel.LYRICS }, action,
+                                shape = if (onStartRadio == null) trailing else RoundedCornerShape(inner),
+                                contentPadding = actionPadding) {
                                 Text("Lyrics")
+                            }
+                            if (onStartRadio != null) {
+                                FilledTonalButton(onClick = onStartRadio, modifier = action
+                                    .clearAndSetSemantics {
+                                        contentDescription = "Start radio"
+                                        role = androidx.compose.ui.semantics.Role.Button
+                                        onClick { onStartRadio(); true }
+                                    }, shape = trailing, contentPadding = actionPadding) {
+                                    Text("Radio")
+                                }
                             }
                         }
                         Row(
@@ -217,6 +241,7 @@ private fun PlayerPlaybackControls(
     skipNext: () -> Unit,
     onShuffle: () -> Unit,
     onRepeat: () -> Unit,
+    compact: Boolean,
 ) {
     val track = state.track ?: return
     val type = LocalMusicTypeStyles.current
@@ -261,7 +286,7 @@ private fun PlayerPlaybackControls(
         }
     }
     BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-        val mainButtonSize = (maxWidth - 192.dp).coerceIn(48.dp, 80.dp)
+        val mainButtonSize = (maxWidth - 192.dp).coerceIn(48.dp, if (compact) 64.dp else 80.dp)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
             FilledTonalIconToggleButton(
                 checked = state.shuffle, onCheckedChange = { onShuffle() },

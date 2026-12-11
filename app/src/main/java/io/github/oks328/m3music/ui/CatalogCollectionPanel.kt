@@ -12,6 +12,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -33,6 +34,8 @@ internal fun CatalogCollectionPanel(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     queueCollection: (AccountItem, AccountPage, Boolean) -> Unit = { _, _, _ -> },
+    showDownload: Boolean = true,
+    songOptions: @Composable (Track, () -> Unit) -> Unit,
 ) {
     var trail by remember(root.id) { mutableStateOf(listOf(root)) }
     val selected = trail.last()
@@ -68,7 +71,7 @@ internal fun CatalogCollectionPanel(
     }.ifEmpty { if (albums.isEmpty()) emptyList() else listOf("Albums" to albums) }
     val panelModifier = modifier.collectionMotion(selected.id, trail.size)
     key(selected.id) {
-        LazyColumn(panelModifier, verticalArrangement = Arrangement.spacedBy(16.dp),
+        LazyColumn(panelModifier, verticalArrangement = Arrangement.spacedBy(if (artist) 16.dp else 4.dp),
             contentPadding = PaddingValues(bottom = bottomClearance + 16.dp)) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -76,31 +79,27 @@ internal fun CatalogCollectionPanel(
                         val cover = collection?.artworkUrl ?: selected.artworkUrl
                         ArtistHeader(selected.title, cover, back)
                     } else {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            BackIconButton(onClick = back)
-                            Column(Modifier.weight(1f)) {
-                                Text(selected.title, style = MaterialTheme.typography.headlineMedium)
-                                val credit = collection?.albumArtist ?: selected.albumArtist
-                                if (selected.kind == AccountItemKind.ALBUM && credit != null) {
-                                    Text(credit, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                            }
+                        CollectionTopActions(back) {
                             collection?.let { page ->
                                 if (playback.connected && (songs.isNotEmpty() || page.continuation != null)) {
                                     CollectionQueueMenu { next -> queueCollection(selected, page, next) }
                                 }
                             }
                         }
-                        val cover = collection?.artworkUrl ?: selected.artworkUrl
-                        if (cover != null) {
-                            Artwork(cover, Modifier.widthIn(max = 208.dp).fillMaxWidth().aspectRatio(1f)
-                                .align(Alignment.CenterHorizontally), large = true, cornerRadius = 24.dp)
-                        }
+                        CollectionTracklistTitle(
+                            selected.copy(
+                                artworkUrl = collection?.artworkUrl ?: selected.artworkUrl,
+                                subtitle = if (selected.kind == AccountItemKind.ALBUM)
+                                    collection?.albumArtist ?: selected.albumArtist ?: selected.subtitle
+                                else selected.subtitle,
+                            ),
+                            songs, collection?.continuation != null,
+                        )
                     }
                     collection?.let { page ->
                         if (songs.isNotEmpty() || page.continuation != null) {
                             CollectionPlaybackButtons(songs, page.continuation != null, playback.connected, play,
-                                downloadAction = if (selected.kind != AccountItemKind.ARTIST) {
+                                downloadAction = if (showDownload && selected.kind != AccountItemKind.ARTIST) {
                                     { collectionDownload(selected, page) }
                                 } else null)
                         }
@@ -127,8 +126,18 @@ internal fun CatalogCollectionPanel(
                     }
                     items(if (artist && !showAllSongs) minOf(5, songs.size) else songs.size) { index ->
                         val track = songs[index]
-                        SongRow(track, playback.track?.id == track.id, playback.connected,
-                            onClick = { play(songs, index) })
+                        val playTrack = { play(songs, index) }
+                        if (artist) {
+                            SongRow(track, playback.track?.id == track.id, playback.connected, onClick = playTrack)
+                        } else {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.weight(1f)) {
+                                    SongRow(track, playback.track?.id == track.id, playback.connected,
+                                        compact = true, containerColor = Color.Transparent, onClick = playTrack)
+                                }
+                                songOptions(track, playTrack)
+                            }
+                        }
                     }
                     releases.forEach { (title, entries) ->
                         item {

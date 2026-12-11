@@ -28,37 +28,61 @@ internal fun SearchSongResult(
     onAlbum: () -> Unit,
     onDownload: () -> Unit,
 ) {
-    var menu by remember(track.id) { mutableStateOf(false) }
     val saved = download?.status == DownloadStatus.COMPLETED
-    val downloading = download?.active == true
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f)) {
             SongRow(track, playback.track?.id == track.id, playback.connected, offline = saved,
                 containerColor = Color.Transparent, compact = true, onClick = onPlay)
+}
+        SongOptionsMenu("More options for ${track.title}", playback.connected, download, loadingCollection,
+            onPlay, onEnqueue, onPlayNext, onAddToPlaylist, onArtist, onAlbum, onDownload)
+    }
+}
+
+@Composable
+internal fun SongOptionsMenu(
+    description: String,
+    connected: Boolean,
+    download: DownloadEntry?,
+    loadingCollection: Boolean,
+    onPlay: () -> Unit,
+    onEnqueue: () -> Unit,
+    onPlayNext: () -> Unit,
+    onAddToPlaylist: () -> Unit,
+    onArtist: () -> Unit,
+    onAlbum: () -> Unit,
+    onDownload: () -> Unit,
+    onRemoveDownload: (() -> Unit)? = null,
+    extraActions: @Composable (dismiss: () -> Unit) -> Unit = {},
+) {
+    var menu by remember(description) { mutableStateOf(false) }
+    val saved = download?.status == DownloadStatus.COMPLETED
+    val downloading = download?.active == true
+    Box {
+        IconButton(onClick = { menu = true }) {
+            Icon(painterResource(R.drawable.ic_more), description)
         }
-        Box {
-            IconButton(onClick = { menu = true }) {
-                Icon(painterResource(R.drawable.ic_more), "More options for ${track.title}")
-            }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                DropdownMenuItem(text = { Text("Play") }, enabled = playback.connected,
-                    onClick = { menu = false; onPlay() })
-                DropdownMenuItem(text = { Text("Play next") }, enabled = playback.connected,
-                    onClick = { menu = false; onPlayNext() })
-                DropdownMenuItem(text = { Text("Add to queue") }, enabled = playback.connected,
-                    onClick = { menu = false; onEnqueue() })
-                DropdownMenuItem(text = { Text("Add to playlist") }, onClick = { menu = false; onAddToPlaylist() })
-                DropdownMenuItem(text = { Text("Go to artist") }, enabled = !loadingCollection,
-                    onClick = { menu = false; onArtist() })
-                DropdownMenuItem(text = { Text("Go to album") }, enabled = !loadingCollection,
-                    onClick = { menu = false; onAlbum() })
-                DropdownMenuItem(text = { Text(when {
-                    saved -> "Downloaded"
-                    downloading -> "Downloading"
-                    else -> "Download"
-                }) }, enabled = download == null || download.status == DownloadStatus.FAILED,
-                    onClick = { menu = false; onDownload() })
-            }
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            DropdownMenuItem(text = { Text("Play") }, enabled = connected,
+                onClick = { menu = false; onPlay() })
+            DropdownMenuItem(text = { Text("Play next") }, enabled = connected,
+                onClick = { menu = false; onPlayNext() })
+            DropdownMenuItem(text = { Text("Add to queue") }, enabled = connected,
+                onClick = { menu = false; onEnqueue() })
+            DropdownMenuItem(text = { Text("Add to playlist") }, onClick = { menu = false; onAddToPlaylist() })
+            DropdownMenuItem(text = { Text("Go to artist") }, enabled = !loadingCollection,
+                onClick = { menu = false; onArtist() })
+            DropdownMenuItem(text = { Text("Go to album") }, enabled = !loadingCollection,
+                onClick = { menu = false; onAlbum() })
+            if (saved && onRemoveDownload != null) {
+                DropdownMenuItem(text = { Text("Remove download") }, onClick = { menu = false; onRemoveDownload() })
+            } else DropdownMenuItem(text = { Text(when {
+                saved -> "Downloaded"
+                downloading -> "Downloading"
+                else -> "Download"
+            }) }, enabled = download == null || download.status == DownloadStatus.FAILED,
+                onClick = { menu = false; onDownload() })
+            extraActions { menu = false }
         }
     }
 }

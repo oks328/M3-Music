@@ -35,6 +35,7 @@ internal fun DiscoveryPanel(
     collectionDownload: @Composable (AccountItem, AccountPage) -> Unit,
     modifier: Modifier = Modifier,
     networkKey: Long? = null,
+    songOptions: @Composable (Track, () -> Unit) -> Unit,
     queueCollection: (AccountItem, AccountPage, Boolean) -> Unit = { _, _, _ -> },
 ) {
     var shelves by remember(account.profile, account.expired) { mutableStateOf<List<DiscoveryShelf>?>(null) }
@@ -58,7 +59,7 @@ internal fun DiscoveryPanel(
     val panelModifier = modifier.collectionMotion(selected?.id)
     if (selected != null) {
         CatalogCollectionPanel(selected, loadCollection, playback, play, bottomClearance, collectionDownload,
-            onBack = { selectedId = null }, modifier = panelModifier, queueCollection = queueCollection)
+            onBack = { selectedId = null }, modifier = panelModifier, queueCollection = queueCollection, songOptions = songOptions)
     } else {
         LazyColumn(panelModifier, state = feedScroll, verticalArrangement = Arrangement.spacedBy(16.dp),
             contentPadding = PaddingValues(bottom = bottomClearance + 16.dp)) {
@@ -74,17 +75,19 @@ internal fun DiscoveryPanel(
                 if (error != null) item { Text(error.orEmpty(), color = MaterialTheme.colorScheme.error) }
                 else if (shelves == null) item { LinearWavyProgressIndicator(Modifier.fillMaxWidth()) }
                 else if (shelves.isNullOrEmpty()) item { Text("YouTube Music returned no recommendations.") }
+                val featured = shelves.orEmpty().firstOrNull { shelf -> shelf.items.any { it.track == null } }
                 items(shelves.orEmpty()) { shelf ->
+                    val isFeatured = shelf === featured
                     val songs = shelf.items.mapNotNull { it.track }
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text(shelf.title, Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
+                            Text(shelf.title, Modifier.weight(1f), style = if (isFeatured) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineSmall)
                             if (songs.isNotEmpty()) TextButton(enabled = playback.connected,
                                 onClick = { play(songs, 0) }) { Text("Play all") }
                         }
                         if (songs.size == shelf.items.size) {
                             BoxWithConstraints {
-                                val pageWidth = maxWidth - 24.dp
+                                val pageWidth = (maxWidth - 44.dp).coerceAtLeast(1.dp).coerceAtMost(400.dp)
                                 LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                     items(songs.chunked(4)) { group ->
                                         Column(Modifier.width(pageWidth), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -105,7 +108,7 @@ internal fun DiscoveryPanel(
                                     }, enabled = entry.track == null || playback.connected,
                                         shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = 4.dp, bottomEnd = 4.dp),
                                         color = Color.Transparent) {
-                                        Column(Modifier.width(144.dp),
+                                        Column(Modifier.width(if (isFeatured) 168.dp else 144.dp),
                                             verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                             Artwork(entry.artworkUrl, Modifier.fillMaxWidth().aspectRatio(1f), cornerRadius = 18.dp)
                                             Text(entry.title, modifier = Modifier.padding(horizontal = 2.dp), minLines = 2,

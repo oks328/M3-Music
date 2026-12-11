@@ -3,6 +3,7 @@
 package io.github.oks328.m3music.ui
 
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -19,7 +20,7 @@ import io.github.oks328.m3music.ui.theme.LocalMusicTypeStyles
 
 @Composable
 internal fun MusicBottomNavigation(destination: String, onNavigate: (String) -> Unit) {
-    Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh,
         shadowElevation = 2.dp) {
         BoxWithConstraints {
             val fontScale = LocalDensity.current.fontScale

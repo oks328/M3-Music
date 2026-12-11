@@ -17,27 +17,30 @@ YouTube.
 ## Features
 
 - **Discover** YouTube Music recommendations and featured collections on Home.
-- **Search as you type** for songs, albums, and artists, with filters and recent searches.
+- **Search as you type** for songs, albums, artists, and community playlists, with filters and recent searches.
 - **Manage your Library** with YouTube Music playlists, liked songs, saved albums,
-  and followed artists alongside your on-device playlists. Create a playlist or
-  add a track from Search or Now Playing.
+  and followed artists. Create a playlist or add a track from Search, Library,
+  or Now Playing.
 - **Listen offline** with downloads grouped into Downloaded Songs, Playlists, and
   Albums. Home and Search offer a shortcut to Downloads while offline. Set
   Wi-Fi-only downloads under **Account → Settings**.
 - **Control playback** from the mini-player, expanded Now Playing, or lock
   screen. Seek, shuffle, repeat, and drag songs to reorder the queue. Media3
   handles background playback and audio focus.
+- **Start a radio mix** from expanded Now Playing or let Autoplay continue into
+  YouTube Music radio recommendations after your queue.
+- **Follow synced lyrics** from LRCLIB and tap a timed line to seek. Lyrics saved
+  for downloaded tracks are available offline.
 - **Make it yours** with Google Sans Flex, Material 3 Expressive motion, and an
   adaptive launcher icon. Wallpaper colors are available on Android 12 and later.
   Older devices use the built-in light and dark palettes.
 
-## Version 1.3.0 (testing)
+## Install M3 MUSIC 1.4.0
 
-This QA build adds Community playlist search and line-synced LRCLIB lyrics with
-tap-to-seek in Now Playing. Downloads show a checkmark in the player and save
-higher-resolution covers when available. Successful lyrics lookups for saved
-tracks are available offline. YouTube Music playlists, albums, and Liked Songs
-use the compact Downloads tracklist layout.
+Download [M3 MUSIC 1.4.0](https://github.com/oks328/M3-Music/releases/download/v1.4.0/M3-MUSIC-1.4.0.apk)
+from the first stable release. The release APK uses a dedicated signing key.
+Android requires uninstalling the earlier debug-signed testing app before
+installing this APK. Uninstalling removes its local downloads and saved session.
 
 M3 MUSIC requires Android 8.0 (API 26) or later and a Google account. Sign-in
 opens Google's web page in Android WebView. Search, streaming, and downloading
@@ -59,7 +62,7 @@ is uninstalled.
 
 Open this repository in Android Studio, install the SDK requested by the project,
 and let Gradle sync. Run the `app` configuration on an emulator or a connected
-Android phone. On Windows, the Android Studio bundled JDK can also build the QA
+Android phone. On Windows, the Android Studio bundled JDK can also build a development
 APK and run the local checks.
 
 ```powershell
@@ -67,7 +70,7 @@ $env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'
 .\gradlew.bat :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
 ```
 
-The installable QA build is at `app/build/outputs/apk/debug/app-debug.apk`. This
+The development build is at `app/build/outputs/apk/debug/app-debug.apk`. This
 is a debug-signed APK. See the [verification instructions](docs/TESTING.md) for
 device and live-network checks.
 
@@ -77,8 +80,8 @@ Jetpack Compose renders app state from `MusicViewModel`. NewPipeExtractor
 resolves public-catalog streams, while Media3's playback service owns the player
 and queue. The account library uses an unofficial web session stored with Android
 Keystore protection. Disconnecting removes the saved session and account pages.
-Local playlists, history, and downloads stay on the device. Private uploads and
-account-specific playback entitlements are outside this testing build.
+Playback history and downloads stay on the device. Private uploads and
+account-specific playback entitlements are outside the supported playback catalog.
 
 ## References and acknowledgments
 
@@ -90,6 +93,7 @@ account-specific playback entitlements are outside this testing build.
   integration and offline listening.
 - [PixelPlayer](https://github.com/PixelPlayerHQ/PixelPlayer) was a design reference
   for the animated seek bar and Now Playing controls.
+- [LRCLIB](https://lrclib.net/) provides lyrics.
 - [YouTube Music](https://music.youtube.com/) informed the organization of Home,
   Search, Library, and collection details.
 

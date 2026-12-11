@@ -246,15 +246,20 @@ internal fun ReorderableQueue(
         }
         if (rows.isNotEmpty() && state.autoplay && !state.downloadQueue) {
             item(key = "autoplay-label") {
-                Column(Modifier.padding(top = 12.dp, bottom = 6.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    Text("Autoplay next", style = MaterialTheme.typography.titleMedium)
-                    when {
-                        state.autoplayLoading -> LinearWavyProgressIndicator(Modifier.fillMaxWidth())
-                        state.autoplayTracks.isEmpty() -> Text("No recommendations available",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Surface(
+                    modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 4.dp),
+                    shape = MaterialTheme.shapes.large,
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                ) {
+                    Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Radio recommendations", style = MaterialTheme.typography.titleMedium)
+                        when {
+                            state.autoplayLoading -> LinearWavyProgressIndicator(Modifier.fillMaxWidth())
+                            state.autoplayTracks.isEmpty() -> Text("No recommendations available",
+                                style = MaterialTheme.typography.bodyMedium)
+                            else -> Text("Plays after your queue", style = MaterialTheme.typography.bodyMedium)
+                        }
                     }
                 }
             }
@@ -262,7 +267,7 @@ internal fun ReorderableQueue(
                 ListItem(
                     headlineContent = { Text(track.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
                     supportingContent = { Text(track.artist, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    leadingContent = { Artwork(track.artworkUrl, Modifier.size(56.dp)) },
+                    leadingContent = { Artwork(track.artworkUrl, Modifier.size(44.dp)) },
                     colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                     modifier = Modifier.animateItem(fadeInSpec = MaterialTheme.motionScheme.fastEffectsSpec()),
                 )

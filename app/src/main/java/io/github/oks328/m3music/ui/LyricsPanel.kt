@@ -40,7 +40,7 @@ internal fun LyricsPanel(
     online: Boolean,
     downloaded: Boolean,
     onSeek: (Long) -> Unit,
-    playbackControls: @Composable () -> Unit,
+    playbackControls: @Composable (Boolean) -> Unit,
 ) {
     val track = state.track ?: return
     val context = LocalContext.current
@@ -70,40 +70,43 @@ internal fun LyricsPanel(
         }
     }
 
-    Column(Modifier.fillMaxSize().padding(bottom = 24.dp)) {
-        Row(
-            Modifier.fillMaxWidth().padding(vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Artwork(track.artworkUrl, Modifier.size(48.dp), state.offline, cornerRadius = 12.dp)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(track.title, style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (track.artist.isNotBlank()) {
-                    Text(track.artist, style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val compact = maxHeight < 470.dp || LocalDensity.current.fontScale >= 1.3f
+        Column(Modifier.fillMaxSize().padding(bottom = if (compact) 16.dp else 24.dp)) {
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Artwork(track.artworkUrl, Modifier.size(if (compact) 40.dp else 48.dp), state.offline, cornerRadius = 12.dp)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(track.title, style = MaterialTheme.typography.titleMedium,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (track.artist.isNotBlank()) {
+                        Text(track.artist, style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
             }
-        }
-        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            when (status) {
-                LyricsStatus.LOADING -> LoadingIndicator()
-                LyricsStatus.READY -> lyrics?.let {
-                    key(track.id) { LyricsBody(it, state.positionMs, state.connected, onSeek) }
-                }
-                else -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(when (status) {
-                        LyricsStatus.OFFLINE -> "Lyrics are unavailable offline until they have been saved for this song."
-                        LyricsStatus.FAILED -> "Couldn’t load lyrics."
-                        else -> "Lyrics aren’t available for this song."
-                    }, textAlign = TextAlign.Center)
-                    if (status == LyricsStatus.FAILED) TextButton(onClick = { retry++ }) { Text("Retry") }
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                when (status) {
+                    LyricsStatus.LOADING -> LoadingIndicator()
+                    LyricsStatus.READY -> lyrics?.let {
+                        key(track.id) { LyricsBody(it, state.positionMs, state.connected, onSeek) }
+                    }
+                    else -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(when (status) {
+                            LyricsStatus.OFFLINE -> "Lyrics are unavailable offline until they have been saved for this song."
+                            LyricsStatus.FAILED -> "Couldn’t load lyrics."
+                            else -> "Lyrics aren’t available for this song."
+                        }, textAlign = TextAlign.Center)
+                        if (status == LyricsStatus.FAILED) TextButton(onClick = { retry++ }) { Text("Retry") }
+                    }
                 }
             }
+            playbackControls(compact)
         }
-        playbackControls()
     }
 }
 
@@ -127,53 +130,55 @@ private fun LyricsBody(lyrics: TrackLyrics, positionMs: Long, canSeek: Boolean, 
             if (it is DragInteraction.Start) follow = false
         }
     }
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val anchor = (maxHeight * 0.26f).coerceAtMost(132.dp)
-        val anchorPx = with(LocalDensity.current) { anchor.roundToPx() }
-        LaunchedEffect(active, follow, anchorPx) {
-            if (follow && active >= 0) {
-                if (motionScale?.scaleFactor == 0f) scroll.scrollToItem(active, -anchorPx)
-                else scroll.animateScrollToItem(active, -anchorPx)
-            }
-        }
-        LazyColumn(
-            state = scroll,
-            modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-            contentPadding = PaddingValues(top = 12.dp, bottom = maxOf(64.dp, maxHeight - anchor - 72.dp)),
-        ) {
-            items(lyrics.lines, key = { it.timeMs }) { line ->
-                if (line.text.isBlank()) {
-                    Spacer(Modifier.height(16.dp))
-                } else {
-                    val highlighted = lyrics.lines.getOrNull(active)?.timeMs == line.timeMs
-                    val scheme = MaterialTheme.colorScheme
-                    val effects = MaterialTheme.motionScheme.fastEffectsSpec<androidx.compose.ui.graphics.Color>()
-                    val background by animateColorAsState(
-                        if (highlighted) scheme.primaryContainer else scheme.primaryContainer.copy(alpha = 0f),
-                        effects, label = "Lyric highlight",
-                    )
-                    val foreground by animateColorAsState(
-                        if (highlighted) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
-                        effects, label = "Lyric text color",
-                    )
-                    Text(
-                        line.text,
-                        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(background)
-                            .semantics { selected = highlighted }
-                            .clickable(enabled = canSeek, onClickLabel = "Seek to line") {
-                                onSeek(line.timeMs)
-                                follow = true
-                            }.heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 12.dp),
-                        style = if (highlighted) type.activeLyricLine else type.lyricLine,
-                        color = foreground,
-                    )
+    Column(Modifier.fillMaxSize()) {
+        BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+            val anchor = (maxHeight * 0.26f).coerceAtMost(132.dp)
+            val anchorPx = with(LocalDensity.current) { anchor.roundToPx() }
+            LaunchedEffect(active, follow, anchorPx) {
+                if (follow && active >= 0) {
+                    if (motionScale?.scaleFactor == 0f) scroll.scrollToItem(active, -anchorPx)
+                    else scroll.animateScrollToItem(active, -anchorPx)
                 }
             }
-            item { LyricsCredit() }
+            LazyColumn(
+                state = scroll,
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                contentPadding = PaddingValues(top = 12.dp, bottom = if (follow) (maxHeight - anchor - 72.dp).coerceAtLeast(16.dp) else 16.dp),
+            ) {
+                items(lyrics.lines, key = { it.timeMs }) { line ->
+                    if (line.text.isBlank()) {
+                        Spacer(Modifier.height(16.dp))
+                    } else {
+                        val highlighted = lyrics.lines.getOrNull(active)?.timeMs == line.timeMs
+                        val scheme = MaterialTheme.colorScheme
+                        val effects = MaterialTheme.motionScheme.fastEffectsSpec<androidx.compose.ui.graphics.Color>()
+                        val background by animateColorAsState(
+                            if (highlighted) scheme.primaryContainer else scheme.primaryContainer.copy(alpha = 0f),
+                            effects, label = "Lyric highlight",
+                        )
+                        val foreground by animateColorAsState(
+                            if (highlighted) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
+                            effects, label = "Lyric text color",
+                        )
+                        Text(
+                            line.text,
+                            Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(background)
+                                .semantics { selected = highlighted }
+                                .clickable(enabled = canSeek, onClickLabel = "Seek to line") {
+                                    onSeek(line.timeMs)
+                                    follow = true
+                                }.heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 12.dp),
+                            style = if (highlighted) type.activeLyricLine else type.lyricLine,
+                            color = foreground,
+                        )
+                    }
+                }
+                item { LyricsCredit() }
+            }
         }
         if (!follow) {
-            FilledTonalButton(onClick = { follow = true }, Modifier.align(Alignment.BottomCenter)) {
+            FilledTonalButton(onClick = { follow = true }, Modifier.align(Alignment.CenterHorizontally)) {
                 Text("Follow song")
             }
         }

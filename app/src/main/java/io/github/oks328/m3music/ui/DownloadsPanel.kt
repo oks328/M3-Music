@@ -12,8 +12,9 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.oks328.m3music.R
@@ -28,6 +29,7 @@ internal fun DownloadsPanel(
     onPlayPlaylist: (List<Track>, Int) -> Unit,
     onDownload: (Track) -> Unit,
     onRemove: (String) -> Unit,
+    songOptions: @Composable (Track, () -> Unit) -> Unit,
     bottomClearance: Dp,
     modifier: Modifier = Modifier,
 ) {
@@ -45,26 +47,14 @@ internal fun DownloadsPanel(
     val downloadRow: @Composable (DownloadEntry) -> Unit = { entry ->
         val saved = entry.status == DownloadStatus.COMPLETED
         if (saved) {
-            var menu by remember(entry.track.id) { mutableStateOf(false) }
+            val play = { onPlayPlaylist(songs, songs.indexOfFirst { it.id == entry.track.id }) }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) {
                     SongRow(entry.track, playback.track?.id == entry.track.id,
                         enabled = playback.connected, offline = true, compact = true,
-                        containerColor = Color.Transparent, onClick = {
-                            onPlayPlaylist(songs, songs.indexOfFirst { it.id == entry.track.id })
-                        })
+                        containerColor = Color.Transparent, onClick = play)
                 }
-                Box {
-                    IconButton(onClick = { menu = true }) {
-                        Icon(painterResource(R.drawable.ic_more), "Options for ${entry.track.title}")
-                    }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        DropdownMenuItem(text = { Text("Remove download") }, onClick = {
-                            menu = false
-                            onRemove(entry.track.id)
-                        })
-                    }
-                }
+                songOptions(entry.track, play)
             }
         } else {
             Column(Modifier.padding(vertical = 4.dp)) {
@@ -85,10 +75,10 @@ internal fun DownloadsPanel(
             if (viewingSongs || collection != null) {
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        BackIconButton(onClick = { selected = null })
+                        CollectionTopActions(onBack = { selected = null })
                         LibraryCollectionTitle(collection?.title ?: "Downloaded Songs", collection?.artworkUrl,
                             subtitle = collection?.artist.orEmpty(), metadata = offlineSongCount(songs.size),
-                            offline = true, showArtwork = collection != null)
+                            offline = true, showArtwork = collection?.artworkUrl != null)
                         CollectionPlaybackButtons(songs, false, playback.connected, onPlayPlaylist)
                         Spacer(Modifier.height(4.dp))
                     }
@@ -98,7 +88,7 @@ internal fun DownloadsPanel(
             } else {
                 item {
                     LibraryCollectionRow("Downloaded Songs", offlineSongCount(allSongs.size), artwork = null,
-                        fallbackIcon = R.drawable.ic_download, onClick = { selected = "songs" })
+                        fallbackIcon = R.drawable.ic_download, featured = true, onClick = { selected = "songs" })
                 }
                 downloadedGroups("Playlists", "playlist", downloads.playlists, entries) { selected = it }
                 downloadedGroups("Albums", "album", downloads.albums, entries) { selected = it }
@@ -130,8 +120,8 @@ private fun LazyListScope.downloadedGroups(
 
 @Composable
 private fun DownloadSectionTitle(title: String) {
-    Text(title, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
-        style = MaterialTheme.typography.titleLarge)
+    Text(title, modifier = Modifier.padding(top = 20.dp, bottom = 4.dp).semantics { heading() },
+        style = MaterialTheme.typography.titleMedium)
 }
 
 private fun offlineSongCount(count: Int): String =

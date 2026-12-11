@@ -46,6 +46,7 @@ internal fun LibraryCollectionRow(
     offline: Boolean = false,
     artist: Boolean = false,
     fallbackIcon: Int? = null,
+    featured: Boolean = false,
     first: Boolean = true,
     last: Boolean = true,
     onClick: () -> Unit,
@@ -54,11 +55,13 @@ internal fun LibraryCollectionRow(
     val bottom = if (last) 20.dp else 6.dp
     Surface(onClick = onClick, modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom),
-        color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        color = if (featured) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+        contentColor = if (featured) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface) {
         Row(Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             if (artwork == null && fallbackIcon != null) {
-                Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
+                Surface(shape = RoundedCornerShape(12.dp), color = if (featured) MaterialTheme.colorScheme.surfaceContainerHigh
+                    else MaterialTheme.colorScheme.secondaryContainer) {
                     Box(Modifier.size(52.dp), contentAlignment = Alignment.Center) {
                         Icon(painterResource(fallbackIcon), null)
                     }
@@ -72,7 +75,7 @@ internal fun LibraryCollectionRow(
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (subtitle.isNotBlank()) {
                     Text(subtitle, style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (featured) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }

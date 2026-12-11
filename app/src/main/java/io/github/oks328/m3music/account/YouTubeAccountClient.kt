@@ -32,6 +32,25 @@ internal class YouTubeAccountClient(
         albums.await() + artists.await()
     }
 
+    suspend fun songRadioPage(videoId: String, token: String? = null): RadioPage {
+        val body = JSONObject().put("videoId", videoId).put("playlistId", "RDAMVM$videoId")
+            .put("isAudioOnly", true)
+        if (token != null) body.put("continuation", token)
+        return parseRadioPage(post(null, "next", body, token))
+    }
+
+    suspend fun songRadio(videoId: String): List<Track> {
+        val first = songRadioPage(videoId)
+        val more = first.continuation?.let { token ->
+            try {
+                songRadioPage(videoId, token).tracks
+            } catch (_: IOException) {
+                emptyList()
+            }
+        }.orEmpty()
+        return (first.tracks + more).distinctBy { it.id }
+    }
+
     suspend fun searchCommunityPlaylists(query: String): List<AccountItem> {
         val body = JSONObject().put("query", query).put("params", "EgeKAQQoAEABagwQDhAKEAMQBBAJEAU%3D")
         return AccountResponseParser.searchCollections(post(null, "search", body), AccountItemKind.PLAYLIST)

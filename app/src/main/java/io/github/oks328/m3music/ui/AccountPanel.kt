@@ -41,7 +41,7 @@ internal fun AccountPanel(
     actions: AccountActions,
     playbackConnected: Boolean,
     onPlaySongs: (List<Track>, Int) -> Unit,
-    onDownload: (Track) -> Unit,
+    songOptions: @Composable (Track, () -> Unit, @Composable (() -> Unit) -> Unit) -> Unit,
     collectionDownload: @Composable (AccountItem, AccountPage) -> Unit,
     queueCollection: (AccountItem, AccountPage, Boolean) -> Unit = { _, _, _ -> },
     candidates: List<Track>,
@@ -184,7 +184,7 @@ internal fun AccountPanel(
                                 removable = editable && !item.setVideoId.isNullOrBlank(), onPlay = {
                                     val songs = page.items.mapNotNull { it.track }
                                     onPlaySongs(songs, page.items.take(index).count { it.track != null })
-                                }, onDownload = { onDownload(track) },
+                                }, songOptions = songOptions,
                                 onLike = { actions.perform(AccountAction.LikeSong(track.id, !(collection == null && state.category == AccountCategory.LIKED_SONGS))) },
                                 onRemove = { removing = item })
                         } else {
