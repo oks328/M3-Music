@@ -35,18 +35,24 @@ YouTube.
   adaptive launcher icon. Wallpaper colors are available on Android 12 and later.
   Older devices use the built-in light and dark palettes.
 
-## Install M3 MUSIC 1.4.0
+## Install M3 MUSIC 1.5.0
 
-Download [M3 MUSIC 1.4.0](https://github.com/oks328/M3-Music/releases/download/v1.4.0/M3-MUSIC-1.4.0.apk)
-from the first stable release. The release APK uses a dedicated signing key.
-Android requires uninstalling the earlier debug-signed testing app before
-installing this APK. Uninstalling removes its local downloads and saved session.
+Download [M3 MUSIC 1.5.0](https://github.com/oks328/M3-Music/releases/download/v1.5.0/M3-MUSIC-1.5.0.apk).
+It updates the previous stable APK in place. Switching from a debug-signed
+testing APK requires uninstalling it first, which removes that installation’s
+downloads and saved sign-in.
 
-M3 MUSIC requires Android 8.0 (API 26) or later and a Google account. Sign-in
-opens Google's web page in Android WebView. Search, streaming, and downloading
-require an internet connection. Previously downloaded songs can play offline
-with a saved session. Downloads are stored privately and removed when the app
-is uninstalled.
+M3 MUSIC requires Android 8.0 (API 26) or later. Choose **Continue without an
+account** to browse public recommendations, play supported tracks, and access
+Downloads. Sign in with Google for your synced YouTube Music library.
+
+On wide landscape windows, Now Playing opens beside the browsing pane. Tablet
+portrait uses a centered player with artwork above the controls. The floating
+navigation bar is available in both orientations.
+
+Sign-in opens Google's web page in Android WebView. Search, streaming, and
+downloading require an internet connection. Previously downloaded songs can
+play offline. Uninstalling the app removes its downloads.
 
 ### Known issues
 

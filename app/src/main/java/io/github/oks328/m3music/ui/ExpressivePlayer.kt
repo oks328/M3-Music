@@ -121,7 +121,7 @@ internal fun ExpressivePlayer(state: PlaybackState, favorite: Boolean, onToggle:
             label = "Player panel",
         ) { activePanel ->
             BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                val split = maxWidth >= 600.dp
+                val split = maxWidth >= 600.dp && maxWidth > maxHeight
                 if (activePanel != PlayerPanel.PLAYER) {
                     val panelContent: @Composable () -> Unit = {
                         if (activePanel == PlayerPanel.QUEUE) {
@@ -159,7 +159,8 @@ internal fun ExpressivePlayer(state: PlaybackState, favorite: Boolean, onToggle:
                 } else {
                     val titleLines = if (maxHeight < 380.dp) 1 else 2
                     val compact = maxHeight < 470.dp || maxWidth < 300.dp || LocalDensity.current.fontScale >= 1.3f
-                    val wide = maxWidth >= 600.dp
+                    val wide = split
+                    val tallTablet = maxWidth >= 600.dp && !split
                     val artwork: @Composable (Modifier) -> Unit = { modifier ->
                         BoxWithConstraints(modifier.padding(vertical = 4.dp).then(swipe),
                             contentAlignment = Alignment.Center) {
@@ -273,9 +274,9 @@ internal fun ExpressivePlayer(state: PlaybackState, favorite: Boolean, onToggle:
                             }
                         }
                     } else {
-                        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center,
+                        Column(Modifier.widthIn(max = 520.dp).fillMaxSize(), verticalArrangement = Arrangement.Center,
                             horizontalAlignment = Alignment.CenterHorizontally) {
-                            artwork(Modifier.fillMaxWidth().weight(1f))
+                            artwork(Modifier.fillMaxWidth().weight(1f, fill = !tallTablet))
                             controls()
                         }
                     }

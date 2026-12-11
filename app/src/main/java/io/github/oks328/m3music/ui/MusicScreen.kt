@@ -2,6 +2,7 @@ package io.github.oks328.m3music.ui
 
 import androidx.compose.foundation.layout.*
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -302,8 +303,8 @@ fun MusicScreen(
         librarySection = "Downloads"
         destination = "Library"
     }
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-    val useRail = maxWidth >= 600.dp
+    BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    val wideWindow = maxWidth >= 600.dp
     val navigate: (String) -> Unit = { label ->
         openedCatalog = null
         if (label == "Search" && destination == "Search") {
@@ -312,25 +313,84 @@ fun MusicScreen(
         }
         destination = label
     }
+    val tabletWindow = maxWidth >= 840.dp && maxHeight >= 480.dp && maxWidth > maxHeight
+    val playerPaneWidth = (maxWidth * 0.36f).coerceIn(320.dp, 420.dp)
+    val dockedPlayer = tabletWindow && expandedPlayer && playback.track != null
+    val playerContent: @Composable (Track, Boolean) -> Unit = { currentTrack, docked ->
+            ExpressivePlayer(playback, library.favorites.any { it.id == currentTrack.id }, onTogglePlayback,
+                onSeek, onRetryPlayback, onPrevious, onNext, onQueueItem,
+                onMoveQueueItem = onMoveQueueItem,
+                onRemoveQueueItem = { index ->
+                    onRemoveQueueItem(index)?.let { undo ->
+                        playerSnackbar.currentSnackbarData?.dismiss()
+                        scope.launch {
+                            if (playerSnackbar.showSnackbar("Removed from queue", actionLabel = "Undo",
+                                    withDismissAction = true, duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed
+                            ) undo()
+                        }
+                    }
+                },
+                onSaveQueue = if (account.profile != null && !account.expired && !account.mutating) {
+                    { savingQueue = queueTracksForPlaylist().takeIf { it.isNotEmpty() } }
+                } else null,
+                onFavorite = { onFavorite(currentTrack, library.favorites.none { it.id == currentTrack.id }) },
+                onAddToPlaylist = { youtubeAddTrack = currentTrack },
+                onStartRadio = if (!online || loadSongRadio == null) null else {
+                    {
+                        radioSeed = currentTrack
+                        openedCatalog = AccountItem(
+                            "radio:${currentTrack.id}", "Radio of ${currentTrack.title}",
+                            kind = AccountItemKind.PLAYLIST, artworkUrl = currentTrack.artworkUrl,
+                        )
+                        returnToPlayer = true
+                        settlePlayer(false, 0f)
+                    }
+                },
+                onDownload = { onDownload(currentTrack) },
+                downloadEntry = downloads.items.firstOrNull { it.track.id == currentTrack.id },
+                online = online,
+                onShuffle = onShuffle, onRepeat = onRepeat, onAutoplay = onAutoplay, onClose = { settlePlayer(false, 0f) },
+                swipeModifier = { enabled ->
+                    if (docked) Modifier else Modifier.playerSwipe(playerMotion, expandedPlayer, enabled, settlePlayer)
+                },
+                onArtist = if (findTrackArtists == null && findArtist == null || lookingUpArtist) null else { name ->
+                    lookingUpArtist = true
+                    scope.launch {
+                        val artists = try {
+                            findTrackArtists?.invoke(currentTrack) ?: listOfNotNull(findArtist?.invoke(name))
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            emptyList()
+                        } finally {
+                            lookingUpArtist = false
+                        }
+                        if (expandedPlayer) when (artists.size) {
+                            0 -> playerSnackbar.showSnackbar("Couldn't open an artist page for $name.")
+                            1 -> showPlayerArtist(artists.single())
+                            else -> artistChoices = artists
+                        }
+                    }
+                })
+    }
     Row(Modifier.fillMaxSize()) {
-    if (useRail) MusicNavigationRail(destination, navigate)
     Scaffold(modifier = Modifier.weight(1f).fillMaxHeight(),
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
-            if (!expandedPlayer || playback.track == null || !playerFullyOpen) {
+            if (tabletWindow || !expandedPlayer || playback.track == null || !playerFullyOpen) {
                 Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp),
                     contentAlignment = Alignment.Center) {
                     Column(Modifier.widthIn(max = 448.dp).fillMaxWidth().padding(bottom = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (playback.track != null) {
+                        if (playback.track != null && !dockedPlayer) {
                             CompactPlayer(playback, onTogglePlayback, onNext = onNext, onPrevious = onPrevious,
                                 onExpand = { settlePlayer(true, 0f) },
                                 modifier = Modifier.onGloballyPositioned { coordinates ->
                                     playerMotion.anchor = Rect(coordinates.positionInRoot(), coordinates.size.toSize())
-                                }.graphicsLayer { alpha = if (playerMotion.progress > 0f) 0f else 1f }
+                                }.graphicsLayer { alpha = if (!tabletWindow && playerMotion.progress > 0f) 0f else 1f }
                                     .playerSwipe(playerMotion, expanded = false, settle = settlePlayer))
                         }
-                        if (!useRail) MusicBottomNavigation(destination, navigate)
+                        MusicBottomNavigation(destination, navigate)
                     }
                 }
             }
@@ -341,7 +401,7 @@ fun MusicScreen(
             start = insets.calculateStartPadding(androidx.compose.ui.platform.LocalLayoutDirection.current),
             top = insets.calculateTopPadding(),
             end = insets.calculateEndPadding(androidx.compose.ui.platform.LocalLayoutDirection.current),
-        ).widthIn(max = if (useRail && showHome) 1100.dp else 720.dp).fillMaxWidth()
+        ).widthIn(max = if (wideWindow && showHome) 1100.dp else 720.dp).fillMaxWidth()
             .padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -587,6 +647,21 @@ fun MusicScreen(
         }
     }
     }
+    if (dockedPlayer) {
+        playback.track?.let { track ->
+            Surface(
+                Modifier.width(playerPaneWidth)
+                    .fillMaxHeight().safeDrawingPadding().padding(end = 12.dp, top = 8.dp, bottom = 8.dp),
+                shape = RoundedCornerShape(28.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+            ) {
+                Box {
+                    playerContent(track, true)
+                    SnackbarHost(playerSnackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp))
+                }
+            }
+        }
+    }
     }
     savingQueue?.let { tracks ->
         PlaylistNameDialog("", false, onDismiss = { savingQueue = null },
@@ -600,7 +675,7 @@ fun MusicScreen(
     val currentTrack = playback.track
     if (currentTrack != null) {
         BackHandler(expandedPlayer) { settlePlayer(false, 0f) }
-        if (expandedPlayer || overlayPresent) {
+        if (!tabletWindow && (expandedPlayer || overlayPresent)) {
             val colors = MaterialTheme.colorScheme
             Box(Modifier.fillMaxSize().playerContainer(playerMotion, colors.secondaryContainer, colors.surfaceContainerLow)) {
                 Box(Modifier.fillMaxSize().graphicsLayer {
@@ -609,61 +684,7 @@ fun MusicScreen(
                     translationY = (playerMotion.anchor?.top ?: size.height) * (1f - p) * 0.58f
                 }.statusBarsPadding()) {
                     CompositionLocalProvider(LocalContentColor provides colors.onSurface) {
-                        ExpressivePlayer(playback, library.favorites.any { it.id == currentTrack.id }, onTogglePlayback,
-                            onSeek, onRetryPlayback, onPrevious, onNext, onQueueItem,
-                            onMoveQueueItem = onMoveQueueItem,
-                            onRemoveQueueItem = { index ->
-                                onRemoveQueueItem(index)?.let { undo ->
-                                    playerSnackbar.currentSnackbarData?.dismiss()
-                                    scope.launch {
-                                        if (playerSnackbar.showSnackbar("Removed from queue", actionLabel = "Undo",
-                                                withDismissAction = true, duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed
-                                        ) undo()
-                                    }
-                                }
-                            },
-                            onSaveQueue = if (account.profile != null && !account.expired && !account.mutating) {
-                                { savingQueue = queueTracksForPlaylist().takeIf { it.isNotEmpty() } }
-                            } else null,
-                            onFavorite = { onFavorite(currentTrack, library.favorites.none { it.id == currentTrack.id }) },
-                            onAddToPlaylist = { youtubeAddTrack = currentTrack },
-                            onStartRadio = if (!online || loadSongRadio == null) null else {
-                                {
-                                    radioSeed = currentTrack
-                                    openedCatalog = AccountItem(
-                                        "radio:${currentTrack.id}", "Radio of ${currentTrack.title}",
-                                        kind = AccountItemKind.PLAYLIST, artworkUrl = currentTrack.artworkUrl,
-                                    )
-                                    returnToPlayer = true
-                                    settlePlayer(false, 0f)
-                                }
-                            },
-                            onDownload = { onDownload(currentTrack) },
-                            downloadEntry = downloads.items.firstOrNull { it.track.id == currentTrack.id },
-                            online = online,
-                            onShuffle = onShuffle, onRepeat = onRepeat, onAutoplay = onAutoplay, onClose = { settlePlayer(false, 0f) },
-                            swipeModifier = { enabled ->
-                                Modifier.playerSwipe(playerMotion, expandedPlayer, enabled, settlePlayer)
-                            },
-                            onArtist = if (findTrackArtists == null && findArtist == null || lookingUpArtist) null else { name ->
-                                lookingUpArtist = true
-                                scope.launch {
-                                    val artists = try {
-                                        findTrackArtists?.invoke(currentTrack) ?: listOfNotNull(findArtist?.invoke(name))
-                                    } catch (cancelled: CancellationException) {
-                                        throw cancelled
-                                    } catch (_: Exception) {
-                                        emptyList()
-                                    } finally {
-                                        lookingUpArtist = false
-                                    }
-                                    if (expandedPlayer) when (artists.size) {
-                                        0 -> playerSnackbar.showSnackbar("Couldn't open an artist page for $name.")
-                                        1 -> showPlayerArtist(artists.single())
-                                        else -> artistChoices = artists
-                                    }
-                                }
-                            })
+                        playerContent(currentTrack, false)
                     }
                     SnackbarHost(playerSnackbar, Modifier.align(Alignment.BottomCenter)
                         .navigationBarsPadding().padding(bottom = 64.dp))
