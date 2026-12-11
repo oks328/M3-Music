@@ -40,7 +40,7 @@ internal fun LyricsPanel(
     online: Boolean,
     downloaded: Boolean,
     onSeek: (Long) -> Unit,
-    playbackControls: @Composable (Boolean) -> Unit,
+    playbackControls: (@Composable (Boolean) -> Unit)?,
 ) {
     val track = state.track ?: return
     val context = LocalContext.current
@@ -72,20 +72,22 @@ internal fun LyricsPanel(
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val compact = maxHeight < 470.dp || LocalDensity.current.fontScale >= 1.3f
-        Column(Modifier.fillMaxSize().padding(bottom = if (compact) 16.dp else 24.dp)) {
-            Row(
-                Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Artwork(track.artworkUrl, Modifier.size(if (compact) 40.dp else 48.dp), state.offline, cornerRadius = 12.dp)
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(track.title, style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (track.artist.isNotBlank()) {
-                        Text(track.artist, style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        Column(Modifier.fillMaxSize().padding(bottom = if (playbackControls == null) 0.dp else if (compact) 16.dp else 24.dp)) {
+            if (playbackControls != null) {
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Artwork(track.artworkUrl, Modifier.size(if (compact) 40.dp else 48.dp), state.offline, cornerRadius = 12.dp)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(track.title, style = MaterialTheme.typography.titleMedium,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (track.artist.isNotBlank()) {
+                            Text(track.artist, style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                 }
             }
@@ -105,7 +107,7 @@ internal fun LyricsPanel(
                     }
                 }
             }
-            playbackControls(compact)
+            playbackControls?.invoke(compact)
         }
     }
 }

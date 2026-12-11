@@ -2,10 +2,15 @@
 
 package io.github.oks328.m3music.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -49,6 +54,28 @@ internal fun MusicBottomNavigation(destination: String, onNavigate: (String) -> 
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+internal fun MusicNavigationRail(destination: String, onNavigate: (String) -> Unit) {
+    NavigationRail(
+        modifier = Modifier.fillMaxHeight()
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .safeDrawingPadding()
+            .verticalScroll(rememberScrollState()),
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        windowInsets = WindowInsets(0, 0, 0, 0),
+    ) {
+        listOf("Home" to R.drawable.ic_home, "Search" to R.drawable.ic_search,
+            "Library" to R.drawable.ic_library).forEach { (label, icon) ->
+            NavigationRailItem(
+                selected = destination == label,
+                onClick = { onNavigate(label) },
+                icon = { Icon(painterResource(icon), null) },
+                label = { Text(label) },
+            )
         }
     }
 }

@@ -17,7 +17,7 @@ import io.github.oks328.m3music.R
 import io.github.oks328.m3music.account.AccountState
 
 @Composable
-internal fun SignInScreen(state: AccountState, onSignIn: () -> Unit) {
+internal fun SignInScreen(state: AccountState, onSignIn: () -> Unit, onContinueAsGuest: () -> Unit) {
     Surface(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp),
             contentAlignment = Alignment.Center) {
@@ -31,7 +31,7 @@ internal fun SignInScreen(state: AccountState, onSignIn: () -> Unit) {
                         Text("Checking your YouTube Music account…")
                         LinearWavyProgressIndicator(Modifier.fillMaxWidth())
                     } else {
-                        Text(if (state.expired) "Reconnect your Google account to continue."
+                        Text(if (state.expired) "Reconnect to access your YouTube Music library."
                             else "Sign in with Google to open your YouTube Music library.")
                         state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                         Button(
@@ -40,6 +40,10 @@ internal fun SignInScreen(state: AccountState, onSignIn: () -> Unit) {
                         ) {
                             Text(if (state.expired) "Reconnect Google account" else "Sign in with Google",
                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        }
+                        FilledTonalButton(onClick = onContinueAsGuest,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                            Text("Continue without an account", textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                         }
                     }
                 }

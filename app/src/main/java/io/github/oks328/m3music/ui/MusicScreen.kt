@@ -91,6 +91,7 @@ fun MusicScreen(
     onRememberSearch: (String) -> Unit = {},
     loadDiscovery: suspend () -> List<DiscoveryShelf> = { emptyList() },
     online: Boolean = true,
+    guest: Boolean = false,
     homeNetworkKey: Long? = null,
     loadDiscoveryCollection: suspend (String) -> AccountPage = { AccountPage() },
     findArtist: (suspend (String) -> AccountItem?)? = null,
@@ -301,8 +302,19 @@ fun MusicScreen(
         librarySection = "Downloads"
         destination = "Library"
     }
-    Box(Modifier.fillMaxSize()) {
-    Scaffold(modifier = Modifier.fillMaxSize(),
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+    val useRail = maxWidth >= 600.dp
+    val navigate: (String) -> Unit = { label ->
+        openedCatalog = null
+        if (label == "Search" && destination == "Search") {
+            searchCollectionId = null
+            focusSearch = true
+        }
+        destination = label
+    }
+    Row(Modifier.fillMaxSize()) {
+    if (useRail) MusicNavigationRail(destination, navigate)
+    Scaffold(modifier = Modifier.weight(1f).fillMaxHeight(),
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
             if (!expandedPlayer || playback.track == null || !playerFullyOpen) {
@@ -318,14 +330,7 @@ fun MusicScreen(
                                 }.graphicsLayer { alpha = if (playerMotion.progress > 0f) 0f else 1f }
                                     .playerSwipe(playerMotion, expanded = false, settle = settlePlayer))
                         }
-                        MusicBottomNavigation(destination) { label ->
-                            openedCatalog = null
-                            if (label == "Search" && destination == "Search") {
-                                searchCollectionId = null
-                                focusSearch = true
-                            }
-                            destination = label
-                        }
+                        if (!useRail) MusicBottomNavigation(destination, navigate)
                     }
                 }
             }
@@ -336,7 +341,7 @@ fun MusicScreen(
             start = insets.calculateStartPadding(androidx.compose.ui.platform.LocalLayoutDirection.current),
             top = insets.calculateTopPadding(),
             end = insets.calculateEndPadding(androidx.compose.ui.platform.LocalLayoutDirection.current),
-        ).widthIn(max = 720.dp).fillMaxWidth()
+        ).widthIn(max = if (useRail && showHome) 1100.dp else 720.dp).fillMaxWidth()
             .padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -434,6 +439,7 @@ fun MusicScreen(
                 DiscoveryPanel(account, loadDiscovery, loadDiscoveryCollection, playback, onPlayPlaylist,
                     insets.calculateBottomPadding(),
                     networkKey = homeNetworkKey,
+                    recentTracks = if (guest) library.history.take(12) else emptyList(),
                     songOptions = { track, play -> CollectionSongOptions(track, play) },
                     collectionDownload = { item, page -> collectionDownloadButton(item, page, false) },
                     queueCollection = { item, page, next -> queueCollection(item, page, false, next) },
@@ -581,6 +587,7 @@ fun MusicScreen(
         }
     }
     }
+    }
     savingQueue?.let { tracks ->
         PlaylistNameDialog("", false, onDismiss = { savingQueue = null },
             onConfirm = { name ->
@@ -693,7 +700,17 @@ fun MusicScreen(
             confirmButton = { TextButton(onClick = { artistChoices = emptyList() }) { Text("Cancel") } })
     }
     youtubeAddTrack?.let { track ->
-        YouTubePlaylistPicker(track, accountActions, onDismiss = { youtubeAddTrack = null })
+        if (guest) {
+            AlertDialog(
+                onDismissRequest = { youtubeAddTrack = null },
+                title = { Text("Connect Google account") },
+                text = { Text("Sign in to add songs to your YouTube Music playlists.") },
+                confirmButton = {
+                    TextButton(onClick = { youtubeAddTrack = null; accountActions.signIn() }) { Text("Sign in") }
+                },
+                dismissButton = { TextButton(onClick = { youtubeAddTrack = null }) { Text("Cancel") } },
+            )
+        } else YouTubePlaylistPicker(track, accountActions, onDismiss = { youtubeAddTrack = null })
     }
 
 }

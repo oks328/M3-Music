@@ -35,6 +35,23 @@ class AccountScreenTest {
         compose.waitForIdle()
         compose.runOnIdle { assertEquals(1, plays) }
     }
+    @Test fun guestCanBrowsePublicHomeAndOpenDownloads() {
+        var signIns = 0
+        val publicAlbum = AccountItem("MPREguest", "Public album", kind = AccountItemKind.ALBUM)
+        compose.setContent { M3MusicTheme {
+            MusicScreen(SearchState(), PlaybackState(connected = true), {}, {}, {}, {}, {},
+                guest = true, account = AccountState(initializing = false),
+                loadDiscovery = { listOf(DiscoveryShelf("Public recommendations", listOf(publicAlbum))) },
+                accountActions = AccountActions(signIn = { signIns++ }))
+        } }
+        compose.onNodeWithText("Public album").assertIsDisplayed()
+        compose.onNodeWithText("Library").performClick()
+        compose.onNodeWithText("Connect Google account").performClick()
+        compose.runOnIdle { assertEquals(1, signIns) }
+        compose.onNodeWithText("Downloads").performClick()
+        compose.onNodeWithText("Downloaded Songs").assertIsDisplayed()
+    }
+
     @Test fun signedOutAccountOffersAnExplicitConnectionAction() {
         var clicked = false
         compose.setContent { M3MusicTheme {

@@ -11,6 +11,10 @@ import androidx.core.content.ContextCompat
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.activity.enableEdgeToEdge
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -31,10 +35,14 @@ class MainActivity : ComponentActivity() {
         ) notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 
+    private val accessPreferences by lazy { getSharedPreferences("app-access", MODE_PRIVATE) }
+
     override fun onStart() {
         super.onStart()
         val account = YouTubeAccount.get(this).state.value
-        if (account.profile != null && !account.expired) OfflineDownloads.get(this).resumePending()
+        if ((account.profile != null && !account.expired) || accessPreferences.getBoolean("guest", false)) {
+            OfflineDownloads.get(this).resumePending()
+        }
     }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -43,12 +51,18 @@ class MainActivity : ComponentActivity() {
             val account = YouTubeAccount.get(this)
             val state = account.state.collectAsStateWithLifecycle().value
             val signIn = { startActivity(Intent(this, YouTubeLoginActivity::class.java)) }
+            var guestEnabled by remember { mutableStateOf(accessPreferences.getBoolean("guest", false)) }
+            val continueAsGuest = {
+                accessPreferences.edit().putBoolean("guest", true).apply()
+                guestEnabled = true
+            }
+            val signedIn = state.profile != null && !state.expired
             M3MusicTheme {
-                if (state.initializing || state.profile == null || state.expired) {
+                if (state.initializing || (!signedIn && !guestEnabled)) {
                     LaunchedEffect(state.initializing, state.expired) {
                         if (!state.initializing) activeModel?.stopPlaying()
                     }
-                    SignInScreen(state, signIn)
+                    SignInScreen(state, signIn, onContinueAsGuest = continueAsGuest)
                     return@M3MusicTheme
                 }
                 val model: MusicViewModel = viewModel()
@@ -106,10 +120,11 @@ class MainActivity : ComponentActivity() {
                     onAutoplay = model::toggleAutoplay,
                     onRepeat = model::cycleRepeat,
                     account = state,
+                    guest = !signedIn,
                     accountActions = AccountActions(
                         signIn = signIn,
                         disconnect = {
-                            model.stopPlaying()
+                            continueAsGuest()
                             account.disconnect()
                         },
                         category = account.controller::loadCategory,

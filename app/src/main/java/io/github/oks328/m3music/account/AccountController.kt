@@ -150,11 +150,11 @@ internal class AccountController(
     }
 
     private suspend fun <T> discover(load: suspend (AccountSession?) -> T): T {
-        val active = session?.takeUnless { state.value.expired } ?: throw AccountSessionExpired()
+        val active = session?.takeUnless { state.value.expired }
         return try {
             load(active)
         } catch (expired: AccountSessionExpired) {
-            if (active === session) showFailure(expired)
+            if (active != null && active === session) showFailure(expired)
             throw expired
         }
     }

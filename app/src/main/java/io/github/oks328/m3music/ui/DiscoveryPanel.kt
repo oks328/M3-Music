@@ -13,6 +13,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import io.github.oks328.m3music.R
@@ -35,6 +36,7 @@ internal fun DiscoveryPanel(
     collectionDownload: @Composable (AccountItem, AccountPage) -> Unit,
     modifier: Modifier = Modifier,
     networkKey: Long? = null,
+    recentTracks: List<Track> = emptyList(),
     songOptions: @Composable (Track, () -> Unit) -> Unit,
     queueCollection: (AccountItem, AccountPage, Boolean) -> Unit = { _, _, _ -> },
 ) {
@@ -55,6 +57,7 @@ internal fun DiscoveryPanel(
             error = "Couldn't load recommendations from YouTube Music."
         }
     }
+    val shortWindow = LocalConfiguration.current.screenHeightDp < 480
     val feedScroll = rememberLazyListState()
     val panelModifier = modifier.collectionMotion(selected?.id)
     if (selected != null) {
@@ -75,8 +78,14 @@ internal fun DiscoveryPanel(
                 if (error != null) item { Text(error.orEmpty(), color = MaterialTheme.colorScheme.error) }
                 else if (shelves == null) item { LinearWavyProgressIndicator(Modifier.fillMaxWidth()) }
                 else if (shelves.isNullOrEmpty()) item { Text("YouTube Music returned no recommendations.") }
-                val featured = shelves.orEmpty().firstOrNull { shelf -> shelf.items.any { it.track == null } }
-                items(shelves.orEmpty()) { shelf ->
+                val recent = if (recentTracks.isEmpty()) emptyList() else listOf(
+                    DiscoveryShelf("Recently played", recentTracks.map { track ->
+                        AccountItem(track.id, track.title, kind = AccountItemKind.SONG, track = track)
+                    })
+                )
+                val visibleShelves = recent + shelves.orEmpty()
+                val featured = visibleShelves.firstOrNull { shelf -> shelf.items.any { it.track == null } }
+                items(visibleShelves) { shelf ->
                     val isFeatured = shelf === featured
                     val songs = shelf.items.mapNotNull { it.track }
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -108,7 +117,12 @@ internal fun DiscoveryPanel(
                                     }, enabled = entry.track == null || playback.connected,
                                         shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = 4.dp, bottomEnd = 4.dp),
                                         color = Color.Transparent) {
-                                        Column(Modifier.width(if (isFeatured) 168.dp else 144.dp),
+                                        val coverWidth = when {
+                                            shortWindow -> if (isFeatured) 112.dp else 96.dp
+                                            isFeatured -> 168.dp
+                                            else -> 144.dp
+                                        }
+                                        Column(Modifier.width(coverWidth),
                                             verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                             Artwork(entry.artworkUrl, Modifier.fillMaxWidth().aspectRatio(1f), cornerRadius = 18.dp)
                                             Text(entry.title, modifier = Modifier.padding(horizontal = 2.dp), minLines = 2,

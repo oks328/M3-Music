@@ -13,6 +13,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.platform.LocalDensity
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.GenericShape
@@ -118,111 +120,163 @@ internal fun ExpressivePlayer(state: PlaybackState, favorite: Boolean, onToggle:
             },
             label = "Player panel",
         ) { activePanel ->
-            if (activePanel == PlayerPanel.QUEUE) {
-                ReorderableQueue(state, onQueueItem, onMoveQueueItem, Modifier.fillMaxSize(), onRemoveQueueItem,
-                    onPullDown = { panel = PlayerPanel.PLAYER })
-            } else if (activePanel == PlayerPanel.LYRICS) {
-                LyricsPanel(state, online, downloadEntry?.status == DownloadStatus.COMPLETED, onSeek, playbackControls)
-            } else BoxWithConstraints(Modifier.fillMaxSize()) {
-                val titleLines = if (maxHeight < 380.dp) 1 else 2
-                val compact = maxHeight < 470.dp || maxWidth < 300.dp || LocalDensity.current.fontScale >= 1.3f
-                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally) {
-                    BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).padding(vertical = 4.dp).then(swipe),
-                        contentAlignment = Alignment.Center) {
-                        val artworkSize = minOf(maxWidth, maxHeight, 420.dp)
-                        if (artworkSize >= 48.dp) {
-                            Artwork(track.artworkUrl, Modifier.size(artworkSize).then(swipeLayer), state.offline || downloadEntry?.status == DownloadStatus.COMPLETED, large = true,
-                                cornerRadius = 28.dp)
+            BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                val split = maxWidth >= 600.dp
+                if (activePanel != PlayerPanel.PLAYER) {
+                    val panelContent: @Composable () -> Unit = {
+                        if (activePanel == PlayerPanel.QUEUE) {
+                            ReorderableQueue(state, onQueueItem, onMoveQueueItem, Modifier.fillMaxSize(), onRemoveQueueItem,
+                                onPullDown = { panel = PlayerPanel.PLAYER })
+                        } else {
+                            LyricsPanel(state, online, downloadEntry?.status == DownloadStatus.COMPLETED,
+                                onSeek, if (split) null else playbackControls)
                         }
                     }
-                    Column(Modifier.fillMaxWidth().then(swipe).then(swipeLayer)
-                        .padding(top = 12.dp, bottom = 4.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(track.title, style = if (compact) type.condensedPlayerTitle else type.expandedTrackTitle,
-                            maxLines = titleLines, overflow = TextOverflow.Ellipsis)
-                        if (track.artist.isNotBlank()) {
-                            val opensArtist = onArtist != null
-                            Text(track.artist, style = MaterialTheme.typography.titleMedium, maxLines = 1,
-                                modifier = if (opensArtist) Modifier.clickable(
-                                    onClickLabel = "Open artist page", onClick = { onArtist?.invoke(track.artist) }
-                                ).heightIn(min = 32.dp).wrapContentHeight(Alignment.CenterVertically) else Modifier,
-                                overflow = TextOverflow.Ellipsis,
-                                color = if (opensArtist) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (split) {
+                        Row(Modifier.widthIn(max = 1100.dp).fillMaxSize(),
+                            horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                            Column(Modifier.weight(0.85f).fillMaxHeight(),
+                                horizontalAlignment = Alignment.CenterHorizontally) {
+                                BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).padding(bottom = 8.dp),
+                                    contentAlignment = Alignment.Center) {
+                                    val coverSize = minOf(maxWidth, maxHeight, 280.dp)
+                                    if (coverSize >= 48.dp) {
+                                        Artwork(track.artworkUrl, Modifier.size(coverSize), state.offline,
+                                            large = true, cornerRadius = 24.dp)
+                                    }
+                                }
+                                Text(track.title, style = MaterialTheme.typography.titleMedium,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                if (track.artist.isNotBlank()) {
+                                    Text(track.artist, style = MaterialTheme.typography.bodyMedium,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                playbackControls(true)
+                            }
+                            Box(Modifier.weight(1.15f).fillMaxHeight()) { panelContent() }
                         }
+                    } else panelContent()
+                } else {
+                    val titleLines = if (maxHeight < 380.dp) 1 else 2
+                    val compact = maxHeight < 470.dp || maxWidth < 300.dp || LocalDensity.current.fontScale >= 1.3f
+                    val wide = maxWidth >= 600.dp
+                    val artwork: @Composable (Modifier) -> Unit = { modifier ->
+                        BoxWithConstraints(modifier.padding(vertical = 4.dp).then(swipe),
+                            contentAlignment = Alignment.Center) {
+                            val artworkSize = minOf(maxWidth, maxHeight, 420.dp)
+                            if (artworkSize >= 48.dp) {
+                                Artwork(track.artworkUrl, Modifier.size(artworkSize).then(swipeLayer), state.offline || downloadEntry?.status == DownloadStatus.COMPLETED, large = true,
+                                    cornerRadius = 28.dp)
+                            }
+                        }
+                    }
+                    val controls: @Composable () -> Unit = {
+                        Column(Modifier.fillMaxWidth().then(swipe).then(swipeLayer)
+                            .padding(top = 12.dp, bottom = 4.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(track.title, style = if (compact) type.condensedPlayerTitle else type.expandedTrackTitle,
+                                maxLines = titleLines, overflow = TextOverflow.Ellipsis)
+                            if (track.artist.isNotBlank()) {
+                                val opensArtist = onArtist != null
+                                Text(track.artist, style = MaterialTheme.typography.titleMedium, maxLines = 1,
+                                    modifier = if (opensArtist) Modifier.clickable(
+                                        onClickLabel = "Open artist page", onClick = { onArtist?.invoke(track.artist) }
+                                    ).heightIn(min = 32.dp).wrapContentHeight(Alignment.CenterVertically) else Modifier,
+                                    overflow = TextOverflow.Ellipsis,
+                                    color = if (opensArtist) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
 
-                        if (state.resolving || state.buffering) {
-                            Row(verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                LoadingIndicator(Modifier.size(24.dp))
-                                Text("Loading your music", style = MaterialTheme.typography.bodySmall)
+                            if (state.resolving || state.buffering) {
+                                Row(verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    LoadingIndicator(Modifier.size(24.dp))
+                                    Text("Loading your music", style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                            state.error?.let {
+                                Text(it, color = MaterialTheme.colorScheme.error)
+                                TextButton(onClick = onRetry) { Text("Retry playback") }
                             }
                         }
-                        state.error?.let {
-                            Text(it, color = MaterialTheme.colorScheme.error)
-                            TextButton(onClick = onRetry) { Text("Retry playback") }
-                        }
-                    }
-                    playbackControls(compact)
-                    Column(
-                        Modifier.widthIn(max = 420.dp).fillMaxWidth()
-                            .padding(top = if (compact) 4.dp else 12.dp, bottom = 4.dp),
-                        verticalArrangement = Arrangement.spacedBy(if (compact) 0.dp else 4.dp),
-                    ) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            val outer = 24.dp
-                            val inner = 8.dp
-                            val leading = RoundedCornerShape(outer, inner, inner, outer)
-                            val trailing = RoundedCornerShape(inner, outer, outer, inner)
-                            val action = Modifier.weight(1f).heightIn(min = 48.dp)
-                            val actionPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
-                            FilledTonalButton(onClick = { panel = PlayerPanel.QUEUE }, action, shape = leading,
-                                contentPadding = actionPadding) {
-                                Text("Queue")
+                        playbackControls(compact)
+                        Column(
+                            Modifier.widthIn(max = 420.dp).fillMaxWidth()
+                                .padding(top = if (compact) 4.dp else 12.dp, bottom = 4.dp),
+                            verticalArrangement = Arrangement.spacedBy(if (compact) 0.dp else 4.dp),
+                        ) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                val outer = 24.dp
+                                val inner = 8.dp
+                                val leading = RoundedCornerShape(outer, inner, inner, outer)
+                                val trailing = RoundedCornerShape(inner, outer, outer, inner)
+                                val action = Modifier.weight(1f).heightIn(min = 48.dp)
+                                val actionPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                                FilledTonalButton(onClick = { panel = PlayerPanel.QUEUE }, action, shape = leading,
+                                    contentPadding = actionPadding) {
+                                    Text("Queue")
+                                }
+                                FilledTonalButton(onClick = { panel = PlayerPanel.LYRICS }, action,
+                                    shape = if (onStartRadio == null) trailing else RoundedCornerShape(inner),
+                                    contentPadding = actionPadding) {
+                                    Text("Lyrics")
+                                }
+                                if (onStartRadio != null) {
+                                    FilledTonalButton(onClick = onStartRadio, modifier = action
+                                        .clearAndSetSemantics {
+                                            contentDescription = "Start radio"
+                                            role = androidx.compose.ui.semantics.Role.Button
+                                            onClick { onStartRadio(); true }
+                                        }, shape = trailing, contentPadding = actionPadding) {
+                                        Text("Radio")
+                                    }
+                                }
                             }
-                            FilledTonalButton(onClick = { panel = PlayerPanel.LYRICS }, action,
-                                shape = if (onStartRadio == null) trailing else RoundedCornerShape(inner),
-                                contentPadding = actionPadding) {
-                                Text("Lyrics")
-                            }
-                            if (onStartRadio != null) {
-                                FilledTonalButton(onClick = onStartRadio, modifier = action
-                                    .clearAndSetSemantics {
-                                        contentDescription = "Start radio"
-                                        role = androidx.compose.ui.semantics.Role.Button
-                                        onClick { onStartRadio(); true }
-                                    }, shape = trailing, contentPadding = actionPadding) {
-                                    Text("Radio")
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceEvenly,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                val downloaded = downloadEntry?.status == DownloadStatus.COMPLETED
+                                val downloading = downloadEntry?.active == true
+                                val downloadLabel = when {
+                                    downloaded -> "Downloaded"
+                                    downloading -> "Downloading"
+                                    else -> "Download"
+                                }
+                                IconButton(onClick = onDownload, enabled = !downloaded && !downloading,
+                                    modifier = Modifier.semantics { contentDescription = downloadLabel }) {
+                                    if (downloading) DownloadProgressRing(downloadEntry?.percent?.div(100f))
+                                    else Icon(painterResource(if (downloaded) R.drawable.ic_download_done else R.drawable.ic_download), null,
+                                        tint = if (downloaded) MaterialTheme.colorScheme.primary else LocalContentColor.current)
+                                }
+                                IconButton(onClick = onAddToPlaylist) {
+                                    Icon(painterResource(R.drawable.ic_add_playlist), "Add to playlist")
+                                }
+                                IconToggleButton(checked = favorite, onCheckedChange = { onFavorite() }) {
+                                    Icon(painterResource(R.drawable.ic_heart),
+                                        if (favorite) "Remove local favorite" else "Save to local favorites",
+                                        tint = if (favorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                         }
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceEvenly,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            val downloaded = downloadEntry?.status == DownloadStatus.COMPLETED
-                            val downloading = downloadEntry?.active == true
-                            val downloadLabel = when {
-                                downloaded -> "Downloaded"
-                                downloading -> "Downloading"
-                                else -> "Download"
+                    }
+                    if (wide) {
+                        Row(Modifier.widthIn(max = 1100.dp).fillMaxSize(),
+                            horizontalArrangement = Arrangement.spacedBy(24.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            artwork(Modifier.weight(1f).fillMaxHeight())
+                            Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
+                                verticalArrangement = Arrangement.Center,
+                                horizontalAlignment = Alignment.CenterHorizontally) {
+                                controls()
                             }
-                            IconButton(onClick = onDownload, enabled = !downloaded && !downloading,
-                                modifier = Modifier.semantics { contentDescription = downloadLabel }) {
-                                if (downloading) DownloadProgressRing(downloadEntry?.percent?.div(100f))
-                                else Icon(painterResource(if (downloaded) R.drawable.ic_download_done else R.drawable.ic_download), null,
-                                    tint = if (downloaded) MaterialTheme.colorScheme.primary else LocalContentColor.current)
-                            }
-                            IconButton(onClick = onAddToPlaylist) {
-                                Icon(painterResource(R.drawable.ic_add_playlist), "Add to playlist")
-                            }
-                            IconToggleButton(checked = favorite, onCheckedChange = { onFavorite() }) {
-                                Icon(painterResource(R.drawable.ic_heart),
-                                    if (favorite) "Remove local favorite" else "Save to local favorites",
-                                    tint = if (favorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
+                        }
+                    } else {
+                        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center,
+                            horizontalAlignment = Alignment.CenterHorizontally) {
+                            artwork(Modifier.fillMaxWidth().weight(1f))
+                            controls()
                         }
                     }
                 }
