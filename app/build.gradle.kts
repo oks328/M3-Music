@@ -13,18 +13,16 @@ android {
         applicationId = "io.github.oks328.m3music"
         minSdk = 26
         targetSdk = 37
-        versionCode = 6
-        versionName = "1.5.0"
+        versionCode = 7
+        versionName = "1.5.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
         release {
-            optimization {
-                enable = true
-                packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
-            }
+            // Avoid partial R8 optimization across Kotlin's package-private class hierarchy.
+            isMinifyEnabled = false
         }
     }
     compileOptions {

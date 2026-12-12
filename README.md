@@ -35,9 +35,9 @@ YouTube.
   adaptive launcher icon. Wallpaper colors are available on Android 12 and later.
   Older devices use the built-in light and dark palettes.
 
-## Install M3 MUSIC 1.5.0
+## Install M3 MUSIC 1.5.1
 
-Download [M3 MUSIC 1.5.0](https://github.com/oks328/M3-Music/releases/download/v1.5.0/M3-MUSIC-1.5.0.apk).
+Download [M3 MUSIC 1.5.1](https://github.com/oks328/M3-Music/releases/download/v1.5.1/M3-MUSIC-1.5.1.apk).
 It updates the previous stable APK in place. Switching from a debug-signed
 testing APK requires uninstalling it first, which removes that installation’s
 downloads and saved sign-in.
