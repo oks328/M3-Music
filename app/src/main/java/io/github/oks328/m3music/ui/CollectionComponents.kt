@@ -37,7 +37,7 @@ internal fun BackIconButton(onClick: () -> Unit, description: String = "Back", t
 @Composable
 internal fun CollectionTopActions(onBack: () -> Unit, actions: @Composable () -> Unit = {}) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        BackIconButton(onBack)
+        BackIconButton(onBack, tonal = LocalCollectionArtwork.current?.value != null)
         Spacer(Modifier.weight(1f))
         actions()
     }

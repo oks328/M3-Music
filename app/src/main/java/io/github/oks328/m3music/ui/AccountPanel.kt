@@ -39,6 +39,7 @@ data class AccountActions(
 internal fun AccountPanel(
     state: AccountState,
     actions: AccountActions,
+    onBack: () -> Unit,
     playbackConnected: Boolean,
     onPlaySongs: (List<Track>, Int) -> Unit,
     songOptions: @Composable (Track, () -> Unit, @Composable (() -> Unit) -> Unit) -> Unit,
@@ -79,7 +80,7 @@ internal fun AccountPanel(
     val browseScroll = key(state.category) { rememberLazyListState() }
     val detailScroll = key(collection?.id) { rememberLazyListState() }
     val listState = if (collection == null) browseScroll else detailScroll
-    BackHandler(collection != null) { actions.back() }
+    BackHandler(collection != null, onBack = onBack)
     LaunchedEffect(state.profile, state.expired) {
         if (state.profile != null && !state.expired) actions.refresh()
     }
@@ -88,127 +89,132 @@ internal fun AccountPanel(
             state.error, onAdd = addSong, onBack = { adding = false }, bottomClearance = bottomClearance, modifier = modifier)
         return
     }
-    LazyColumn(modifier.fillMaxWidth().collectionMotion(collection?.id), state = listState, verticalArrangement = Arrangement.spacedBy(4.dp),
-        contentPadding = PaddingValues(bottom = 16.dp + bottomClearance)) {
-        when {
-            state.initializing -> item { LinearWavyProgressIndicator(Modifier.fillMaxWidth()) }
-            state.profile == null -> item {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Surface(shape = RoundedCornerShape(32.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
-                        Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                            Text("All your music.\nRight at home.", style = MaterialTheme.typography.headlineLarge)
-                            Text("Bring your YouTube Music playlists, liked songs, and favorite artists together.")
-                            Button(onClick = actions.signIn, enabled = !state.connecting) { Text("Connect Google account") }
+    val artwork = collection?.takeIf {
+        !state.expired && it.kind in listOf(AccountItemKind.ALBUM, AccountItemKind.PLAYLIST, AccountItemKind.ARTIST)
+    }?.let { page.artworkUrl ?: it.artworkUrl }
+    CollectionArtworkLayout(artwork, modifier.fillMaxWidth().collectionMotion(collection?.id), listState) { listModifier ->
+        LazyColumn(listModifier, state = listState, verticalArrangement = Arrangement.spacedBy(4.dp),
+            contentPadding = PaddingValues(bottom = 16.dp + bottomClearance)) {
+            when {
+                state.initializing -> item { LinearWavyProgressIndicator(Modifier.fillMaxWidth()) }
+                state.profile == null -> item {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Surface(shape = RoundedCornerShape(32.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
+                            Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                                Text("All your music.\nRight at home.", style = MaterialTheme.typography.headlineLarge)
+                                Text("Bring your YouTube Music playlists, liked songs, and favorite artists together.")
+                                Button(onClick = actions.signIn, enabled = !state.connecting) { Text("Connect Google account") }
+                            }
                         }
+                        state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     }
-                    state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 }
-            }
-            else -> {
-                if (state.expired) item {
-                    Text("Your session has expired. Reconnect to load account music.", color = MaterialTheme.colorScheme.error)
-                    Button(onClick = actions.signIn) { Text("Reconnect Google account") }
-                } else {
-                    if (collection == null) item {
-                        LibraryFilters(AccountCategory.entries, state.category,
-                            label = { if (it == AccountCategory.ARTISTS) "Artists" else it.label },
-                            onSelect = actions.category)
-                    }
-                    if (collection != null) item {
-                        CollectionHeader(collection.copy(artworkUrl = page.artworkUrl ?: collection.artworkUrl), page.items.mapNotNull { it.track }, page.continuation != null,
-                            playbackConnected, editable, state.loading || state.mutating, actions.back, onPlaySongs,
-                            actions.refresh, onAdd = { adding = true }, onRename = { name = collection.title; naming = true },
-                            onDelete = { deleting = collection },
-                            downloadAction = if (collection.kind in listOf(AccountItemKind.ALBUM, AccountItemKind.PLAYLIST)) {
-                                { collectionDownload(collection, page) }
-                            } else null,
-                            onQueue = if (playbackConnected && (page.items.any { it.track != null } || page.continuation != null) &&
-                                collection.kind in listOf(AccountItemKind.ALBUM, AccountItemKind.PLAYLIST)) {
-                                { next -> queueCollection(collection, page, next) }
-                            } else null)
-                    }
-                    else when (state.category) {
-                        AccountCategory.PLAYLISTS -> item {
-                            NewLibraryPlaylistButton(onClick = { name = ""; naming = true }, enabled = !state.mutating)
+                else -> {
+                    if (state.expired) item {
+                        Text("Your session has expired. Reconnect to load account music.", color = MaterialTheme.colorScheme.error)
+                        Button(onClick = actions.signIn) { Text("Reconnect Google account") }
+                    } else {
+                        if (collection == null) item {
+                            LibraryFilters(AccountCategory.entries, state.category,
+                                label = { if (it == AccountCategory.ARTISTS) "Artists" else it.label },
+                                onSelect = actions.category)
                         }
-                        AccountCategory.LIKED_SONGS -> item {
-                            val songs = page.items.mapNotNull { it.track }
-                            val hasMore = page.continuation != null
-                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                LibraryCollectionTitle("Liked songs", artwork = null, showArtwork = false,
-                                    metadata = songs.takeIf { it.isNotEmpty() }?.let {
-                                        "${it.size} ${if (it.size == 1) "song" else "songs"}${if (hasMore) " loaded" else ""}"
-                                    })
-                                CollectionPlaybackButtons(songs, hasMore, playbackConnected && !state.loading, onPlaySongs)
-                                Spacer(Modifier.height(4.dp))
+                        if (collection != null) item {
+                            CollectionHeader(collection.copy(artworkUrl = page.artworkUrl ?: collection.artworkUrl), page.items.mapNotNull { it.track }, page.continuation != null,
+                                playbackConnected, editable, state.loading || state.mutating, onBack, onPlaySongs,
+                                actions.refresh, onAdd = { adding = true }, onRename = { name = collection.title; naming = true },
+                                onDelete = { deleting = collection },
+                                downloadAction = if (collection.kind in listOf(AccountItemKind.ALBUM, AccountItemKind.PLAYLIST)) {
+                                    { collectionDownload(collection, page) }
+                                } else null,
+                                onQueue = if (playbackConnected && (page.items.any { it.track != null } || page.continuation != null) &&
+                                    collection.kind in listOf(AccountItemKind.ALBUM, AccountItemKind.PLAYLIST)) {
+                                    { next -> queueCollection(collection, page, next) }
+                                } else null)
+                        }
+                        else when (state.category) {
+                            AccountCategory.PLAYLISTS -> item {
+                                NewLibraryPlaylistButton(onClick = { name = ""; naming = true }, enabled = !state.mutating)
                             }
-                        }
-                        else -> Unit
-                    }
-                    if (editable) item {
-                        TextButton(onClick = { adding = true }, enabled = !state.mutating) {
-                            Icon(painterResource(R.drawable.ic_add_playlist), null, Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text("Add a song")
-                        }
-                    }
-                    state.message?.let { message -> item { Text(message, style = MaterialTheme.typography.bodySmall) } }
-                    state.error?.let { message -> item {
-                        Text(message, color = MaterialTheme.colorScheme.error)
-                        TextButton(onClick = actions.refresh, enabled = !state.loading) { Text("Retry account request") }
-                    } }
-                    if (!state.loading && state.error == null && page.items.isEmpty()) item {
-                        Text(if (collection == null) "Nothing here yet. Try another category or refresh."
-                            else if (editable) "No songs in this playlist yet."
-                            else "No songs are available in this collection.")
-                    }
-                    if (collection == null && page.items.isNotEmpty() && page.items.all { it.track == null }) {
-                        itemsIndexed(page.items, key = { _, entry -> entry.key }) { index, entry ->
-                            LibraryCollectionRow(entry.title, entry.subtitle, entry.artworkUrl,
-                                artist = entry.kind == AccountItemKind.ARTIST,
-                                first = index == 0, last = index == page.items.lastIndex,
-                                onClick = { actions.open(entry) })
-                        }
-                    } else if (page.items.isNotEmpty() && page.items.all { it.track == null }) {
-                        items(page.items.chunked(2), key = { it.first().key }) { pair ->
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                pair.forEach { entry -> CollectionCard(entry, { actions.open(entry) }, Modifier.weight(1f)) }
-                                if (pair.size == 1) Spacer(Modifier.weight(1f))
-                            }
-                        }
-                    } else itemsIndexed(page.items, key = { _, item -> item.key }) { index, item ->
-                        val track = item.track
-                        if (track != null) {
-                            CollectionSongRow(track, track.id == playingTrackId, playbackConnected, state.mutating,
-                                unlike = collection == null && state.category == AccountCategory.LIKED_SONGS,
-                                removable = editable && !item.setVideoId.isNullOrBlank(), onPlay = {
-                                    val songs = page.items.mapNotNull { it.track }
-                                    onPlaySongs(songs, page.items.take(index).count { it.track != null })
-                                }, songOptions = songOptions,
-                                onLike = { actions.perform(AccountAction.LikeSong(track.id, !(collection == null && state.category == AccountCategory.LIKED_SONGS))) },
-                                onRemove = { removing = item })
-                        } else {
-                            CollectionCard(item, { actions.open(item) }, Modifier.fillMaxWidth())
-                        }
-                    }
-                    if (state.loading || state.mutating) item { LinearWavyProgressIndicator(Modifier.fillMaxWidth()) }
-                    if (page.continuation != null) item {
-                        Button(onClick = actions.more, enabled = !state.loading && !state.mutating) { Text("Load more") }
-                    }
-                    if (editable) {
-                        val suggested = (suggestions?.takeIf { it.isNotEmpty() } ?: candidates)
-                            .asSequence().filter { it.id !in currentIds }.distinctBy { it.id }.take(8).toList()
-                        if (suggested.isNotEmpty()) {
-                            item {
-                                Text("Suggestions", style = MaterialTheme.typography.headlineSmall)
-                                if (suggestions.isNullOrEmpty()) {
-                                    Text("From your listening and searches", style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            AccountCategory.LIKED_SONGS -> item {
+                                val songs = page.items.mapNotNull { it.track }
+                                val hasMore = page.continuation != null
+                                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    LibraryCollectionTitle("Liked songs", artwork = null, showArtwork = false,
+                                        metadata = songs.takeIf { it.isNotEmpty() }?.let {
+                                            "${it.size} ${if (it.size == 1) "song" else "songs"}${if (hasMore) " loaded" else ""}"
+                                        })
+                                    CollectionPlaybackButtons(songs, hasMore, playbackConnected && !state.loading, onPlaySongs)
+                                    Spacer(Modifier.height(4.dp))
                                 }
                             }
-                            items(suggested, key = { "suggestion:${it.id}" }) { track ->
-                                PlaylistAddSongRow(track, added = false, enabled = !state.mutating && !state.loading,
-                                    onAdd = { addSong(track) })
+                            else -> Unit
+                        }
+                        if (editable) item {
+                            TextButton(onClick = { adding = true }, enabled = !state.mutating) {
+                                Icon(painterResource(R.drawable.ic_add_playlist), null, Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text("Add a song")
+                            }
+                        }
+                        state.message?.let { message -> item { Text(message, style = MaterialTheme.typography.bodySmall) } }
+                        state.error?.let { message -> item {
+                            Text(message, color = MaterialTheme.colorScheme.error)
+                            TextButton(onClick = actions.refresh, enabled = !state.loading) { Text("Retry account request") }
+                        } }
+                        if (!state.loading && state.error == null && page.items.isEmpty()) item {
+                            Text(if (collection == null) "Nothing here yet. Try another category or refresh."
+                                else if (editable) "No songs in this playlist yet."
+                                else "No songs are available in this collection.")
+                        }
+                        if (collection == null && page.items.isNotEmpty() && page.items.all { it.track == null }) {
+                            itemsIndexed(page.items, key = { _, entry -> entry.key }) { index, entry ->
+                                LibraryCollectionRow(entry.title, entry.subtitle, entry.artworkUrl,
+                                    artist = entry.kind == AccountItemKind.ARTIST,
+                                    first = index == 0, last = index == page.items.lastIndex,
+                                    onClick = { actions.open(entry) })
+                            }
+                        } else if (page.items.isNotEmpty() && page.items.all { it.track == null }) {
+                            items(page.items.chunked(2), key = { it.first().key }) { pair ->
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    pair.forEach { entry -> CollectionCard(entry, { actions.open(entry) }, Modifier.weight(1f)) }
+                                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                                }
+                            }
+                        } else itemsIndexed(page.items, key = { _, item -> item.key }) { index, item ->
+                            val track = item.track
+                            if (track != null) {
+                                CollectionSongRow(track, track.id == playingTrackId, playbackConnected, state.mutating,
+                                    unlike = collection == null && state.category == AccountCategory.LIKED_SONGS,
+                                    removable = editable && !item.setVideoId.isNullOrBlank(), onPlay = {
+                                        val songs = page.items.mapNotNull { it.track }
+                                        onPlaySongs(songs, page.items.take(index).count { it.track != null })
+                                    }, songOptions = songOptions,
+                                    onLike = { actions.perform(AccountAction.LikeSong(track.id, !(collection == null && state.category == AccountCategory.LIKED_SONGS))) },
+                                    onRemove = { removing = item })
+                            } else {
+                                CollectionCard(item, { actions.open(item) }, Modifier.fillMaxWidth())
+                            }
+                        }
+                        if (state.loading || state.mutating) item { LinearWavyProgressIndicator(Modifier.fillMaxWidth()) }
+                        if (page.continuation != null) item {
+                            Button(onClick = actions.more, enabled = !state.loading && !state.mutating) { Text("Load more") }
+                        }
+                        if (editable) {
+                            val suggested = (suggestions?.takeIf { it.isNotEmpty() } ?: candidates)
+                                .asSequence().filter { it.id !in currentIds }.distinctBy { it.id }.take(8).toList()
+                            if (suggested.isNotEmpty()) {
+                                item {
+                                    Text("Suggestions", style = MaterialTheme.typography.headlineSmall)
+                                    if (suggestions.isNullOrEmpty()) {
+                                        Text("From your listening and searches", style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                                items(suggested, key = { "suggestion:${it.id}" }) { track ->
+                                    PlaylistAddSongRow(track, added = false, enabled = !state.mutating && !state.loading,
+                                        onAdd = { addSong(track) })
+                                }
                             }
                         }
                     }

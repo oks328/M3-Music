@@ -8,6 +8,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -56,9 +58,17 @@ internal fun AccountSettingsDialog(
                 SettingsSection("Downloads") {
                     SettingsToggle("Download on Wi-Fi only", wifiOnly, onWifiOnlyChanged)
                 }
-                if (android.os.Build.VERSION.SDK_INT >= 31) {
-                    SettingsSection("Appearance") {
-                        SettingsToggle("Use wallpaper colors", appearance.wallpaperColors, appearance.changeWallpaperColors)
+                SettingsSection("Appearance") {
+                    Column {
+                        Text("App style", Modifier.padding(top = 8.dp).semantics { heading() },
+                            style = MaterialTheme.typography.bodyLarge)
+                        Column(Modifier.selectableGroup()) {
+                            StyleOption("M3 Expressive", !appearance.translucent) { appearance.changeTranslucent(false) }
+                            StyleOption("Artwork", appearance.translucent) { appearance.changeTranslucent(true) }
+                        }
+                        if (android.os.Build.VERSION.SDK_INT >= 31) {
+                            SettingsToggle("Use wallpaper colors", appearance.wallpaperColors, appearance.changeWallpaperColors)
+                        }
                     }
                 }
                 FilledTonalButton(onClick = { showAbout = true }, modifier = Modifier.fillMaxWidth()) {
@@ -137,6 +147,19 @@ private fun SettingsSection(title: String, content: @Composable () -> Unit) {
         Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
             Box(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) { content() }
         }
+    }
+}
+
+@Composable
+private fun StyleOption(label: String, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().selectable(selected, role = Role.RadioButton, onClick = onClick)
+            .heightIn(min = 48.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        RadioButton(selected = selected, onClick = null)
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
     }
 }
 

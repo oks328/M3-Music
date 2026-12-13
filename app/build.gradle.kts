@@ -13,8 +13,8 @@ android {
         applicationId = "io.github.oks328.m3music"
         minSdk = 26
         targetSdk = 37
-        versionCode = 7
-        versionName = "1.5.1"
+        versionCode = 8
+        versionName = "1.6.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -39,6 +39,7 @@ android {
 }
 
 dependencies {
+    implementation("dev.chrisbanes.haze:haze:1.7.3")
     implementation(libs.androidx.media3.database)
     testImplementation(libs.json)
     implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.26.4")

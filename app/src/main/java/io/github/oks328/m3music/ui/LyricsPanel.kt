@@ -132,55 +132,55 @@ private fun LyricsBody(lyrics: TrackLyrics, positionMs: Long, canSeek: Boolean, 
             if (it is DragInteraction.Start) follow = false
         }
     }
-    Column(Modifier.fillMaxSize()) {
-        BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
-            val anchor = (maxHeight * 0.26f).coerceAtMost(132.dp)
-            val anchorPx = with(LocalDensity.current) { anchor.roundToPx() }
-            LaunchedEffect(active, follow, anchorPx) {
-                if (follow && active >= 0) {
-                    if (motionScale?.scaleFactor == 0f) scroll.scrollToItem(active, -anchorPx)
-                    else scroll.animateScrollToItem(active, -anchorPx)
-                }
-            }
-            LazyColumn(
-                state = scroll,
-                modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-                contentPadding = PaddingValues(top = 12.dp, bottom = if (follow) (maxHeight - anchor - 72.dp).coerceAtLeast(16.dp) else 16.dp),
-            ) {
-                items(lyrics.lines, key = { it.timeMs }) { line ->
-                    if (line.text.isBlank()) {
-                        Spacer(Modifier.height(16.dp))
-                    } else {
-                        val highlighted = lyrics.lines.getOrNull(active)?.timeMs == line.timeMs
-                        val scheme = MaterialTheme.colorScheme
-                        val effects = MaterialTheme.motionScheme.fastEffectsSpec<androidx.compose.ui.graphics.Color>()
-                        val background by animateColorAsState(
-                            if (highlighted) scheme.primaryContainer else scheme.primaryContainer.copy(alpha = 0f),
-                            effects, label = "Lyric highlight",
-                        )
-                        val foreground by animateColorAsState(
-                            if (highlighted) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
-                            effects, label = "Lyric text color",
-                        )
-                        Text(
-                            line.text,
-                            Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(background)
-                                .semantics { selected = highlighted }
-                                .clickable(enabled = canSeek, onClickLabel = "Seek to line") {
-                                    onSeek(line.timeMs)
-                                    follow = true
-                                }.heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 12.dp),
-                            style = if (highlighted) type.activeLyricLine else type.lyricLine,
-                            color = foreground,
-                        )
-                    }
-                }
-                item { LyricsCredit() }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val anchor = (maxHeight * 0.26f).coerceAtMost(132.dp)
+        val anchorPx = with(LocalDensity.current) { anchor.roundToPx() }
+        LaunchedEffect(active, follow, anchorPx) {
+            if (follow && active >= 0) {
+                if (motionScale?.scaleFactor == 0f) scroll.scrollToItem(active, -anchorPx)
+                else scroll.animateScrollToItem(active, -anchorPx)
             }
         }
+        LazyColumn(
+            state = scroll,
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            // Keep the viewport and scroll bounds stable when a drag pauses following.
+            contentPadding = PaddingValues(top = 12.dp, bottom = (maxHeight - anchor - 72.dp).coerceAtLeast(64.dp)),
+        ) {
+            items(lyrics.lines, key = { it.timeMs }) { line ->
+                if (line.text.isBlank()) {
+                    Spacer(Modifier.height(16.dp))
+                } else {
+                    val highlighted = lyrics.lines.getOrNull(active)?.timeMs == line.timeMs
+                    val scheme = MaterialTheme.colorScheme
+                    val effects = MaterialTheme.motionScheme.fastEffectsSpec<androidx.compose.ui.graphics.Color>()
+                    val background by animateColorAsState(
+                        if (highlighted) scheme.primaryContainer else scheme.primaryContainer.copy(alpha = 0f),
+                        effects, label = "Lyric highlight",
+                    )
+                    val foreground by animateColorAsState(
+                        if (highlighted) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
+                        effects, label = "Lyric text color",
+                    )
+                    Text(
+                        line.text,
+                        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(background)
+                            .semantics { selected = highlighted }
+                            .clickable(enabled = canSeek, onClickLabel = "Seek to line") {
+                                onSeek(line.timeMs)
+                                follow = true
+                            }.heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 12.dp),
+                        style = if (highlighted) type.activeLyricLine else type.lyricLine,
+                        color = foreground,
+                    )
+                }
+            }
+            item { LyricsCredit() }
+        }
         if (!follow) {
-            FilledTonalButton(onClick = { follow = true }, Modifier.align(Alignment.CenterHorizontally)) {
+            FilledTonalButton(onClick = { follow = true },
+                Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 8.dp)) {
                 Text("Follow song")
             }
         }

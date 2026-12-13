@@ -92,16 +92,26 @@ internal fun LibraryCollectionTitle(
     offline: Boolean = false,
     showArtwork: Boolean = true,
 ) {
+    val edgeArtwork = showArtwork && LocalCollectionArtwork.current?.value?.url == artwork && artwork != null
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (showArtwork) {
+        if (edgeArtwork) {
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                Spacer(Modifier.height((maxWidth * 0.60f).coerceIn(132.dp, 300.dp)))
+            }
+        } else if (showArtwork) {
             Artwork(artwork, Modifier.widthIn(max = 208.dp).fillMaxWidth().aspectRatio(1f)
                 .align(Alignment.CenterHorizontally), offline = offline, large = true, cornerRadius = 24.dp)
         }
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(title, style = MaterialTheme.typography.headlineLarge)
-            if (subtitle.isNotBlank()) Text(subtitle, style = MaterialTheme.typography.bodyMedium,
+        Column(
+            modifier = if (edgeArtwork) Modifier.fillMaxWidth() else Modifier,
+            horizontalAlignment = if (edgeArtwork) Alignment.CenterHorizontally else Alignment.Start,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            val align = if (edgeArtwork) androidx.compose.ui.text.style.TextAlign.Center else null
+            Text(title, style = MaterialTheme.typography.headlineLarge, textAlign = align)
+            if (subtitle.isNotBlank()) Text(subtitle, style = MaterialTheme.typography.bodyMedium, textAlign = align,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (metadata != null) Text(metadata, style = MaterialTheme.typography.labelLarge,
+            if (metadata != null) Text(metadata, style = MaterialTheme.typography.labelLarge, textAlign = align,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }

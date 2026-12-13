@@ -34,6 +34,7 @@ import androidx.compose.ui.zIndex
 import io.github.oks328.m3music.R
 import io.github.oks328.m3music.music.Track
 import io.github.oks328.m3music.playback.PlaybackState
+import io.github.oks328.m3music.ui.theme.LocalMusicAppearance
 import androidx.compose.ui.text.style.TextOverflow
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -53,6 +54,7 @@ internal fun ReorderableQueue(
 ) {
     val list = rememberLazyListState(initialFirstVisibleItemIndex = (state.queueIndex - 1).coerceAtLeast(0))
     val scope = rememberCoroutineScope()
+    val frosted = LocalMusicAppearance.current.translucent
     val placement = MaterialTheme.motionScheme.fastSpatialSpec<IntOffset>()
     val landing = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
     val rows = remember(state.queue, state.queueEntryIds) {
@@ -153,6 +155,8 @@ internal fun ReorderableQueue(
                 when {
                     dragging -> MaterialTheme.colorScheme.surfaceContainerHighest
                     row.key == playingKey -> MaterialTheme.colorScheme.secondaryContainer
+                    frosted && state.track?.artworkUrl != null &&
+                        dismiss.dismissDirection == SwipeToDismissBoxValue.Settled -> Color.Transparent
                     else -> MaterialTheme.colorScheme.surfaceContainerLow
                 },
                 animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),

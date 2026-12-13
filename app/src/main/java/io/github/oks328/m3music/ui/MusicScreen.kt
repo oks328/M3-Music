@@ -1,7 +1,16 @@
 package io.github.oks328.m3music.ui
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.core.Animatable
 import androidx.activity.compose.BackHandler
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
+import io.github.oks328.m3music.ui.theme.LocalMusicAppearance
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -53,6 +62,7 @@ import io.github.oks328.m3music.library.LibraryState
 import io.github.oks328.m3music.account.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 @Composable
@@ -111,6 +121,28 @@ fun MusicScreen(
     val showDownloads = destination == "Library" && librarySection == "Downloads"
     val showAccountLibrary = destination == "Library" && !showDownloads
     val showLibrary = destination == "Library"
+    var selectedDownload by rememberSaveable { mutableStateOf<String?>(null) }
+    val libraryDetail = if (showDownloads) selectedDownload != null else account.collection != null
+    val libraryContentAlpha = remember { Animatable(1f) }
+    val libraryEffects = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+    val libraryMotionScope = rememberCoroutineScope()
+    var libraryReturning by remember { mutableStateOf(false) }
+    val returnFromLibraryDetail: (() -> Unit) -> Unit = { back ->
+        if (!libraryReturning) {
+            libraryReturning = true
+            libraryMotionScope.launch {
+                try {
+                    // Keep both the detail and its artwork mounted until the outgoing frame has faded.
+                    libraryContentAlpha.animateTo(0f, libraryEffects)
+                    back()
+                    withFrameNanos { }
+                    libraryContentAlpha.animateTo(1f, libraryEffects)
+                } finally {
+                    libraryReturning = false
+                }
+            }
+        }
+    }
     val showHome = destination == "Home"
     var searchFilter by rememberSaveable { mutableStateOf("All") }
     var searchCollectionId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -316,6 +348,16 @@ fun MusicScreen(
     val tabletWindow = maxWidth >= 840.dp && maxHeight >= 480.dp && maxWidth > maxHeight
     val playerPaneWidth = (maxWidth * 0.36f).coerceIn(320.dp, 420.dp)
     val dockedPlayer = tabletWindow && expandedPlayer && playback.track != null
+    val returningToRadioPlayer = expandedPlayer && returnToPlayer &&
+        openedCatalog?.id?.startsWith("radio:") == true
+    LaunchedEffect(returningToRadioPlayer, tabletWindow) {
+        if (returningToRadioPlayer) {
+            if (!tabletWindow) snapshotFlow { playerMotion.progress }.first { it >= 0.999f }
+            openedCatalog = null
+            radioSeed = null
+            returnToPlayer = false
+        }
+    }
     val playerContent: @Composable (Track, Boolean) -> Unit = { currentTrack, docked ->
             ExpressivePlayer(playback, library.favorites.any { it.id == currentTrack.id }, onTogglePlayback,
                 onSeek, onRetryPlayback, onPrevious, onNext, onQueueItem,
@@ -349,6 +391,7 @@ fun MusicScreen(
                 onDownload = { onDownload(currentTrack) },
                 downloadEntry = downloads.items.firstOrNull { it.track.id == currentTrack.id },
                 online = online,
+                edgeToEdge = !docked,
                 onShuffle = onShuffle, onRepeat = onRepeat, onAutoplay = onAutoplay, onClose = { settlePlayer(false, 0f) },
                 swipeModifier = { enabled ->
                     if (docked) Modifier else Modifier.playerSwipe(playerMotion, expandedPlayer, enabled, settlePlayer)
@@ -374,10 +417,13 @@ fun MusicScreen(
                 })
     }
     Row(Modifier.fillMaxSize()) {
+    val showBottomBar = tabletWindow || !expandedPlayer || playback.track == null || !playerFullyOpen
+    val backdrop = rememberHazeState().takeIf { LocalMusicAppearance.current.translucent && showBottomBar }
+    val collectionArtwork = remember { mutableStateOf<CollectionArtwork?>(null) }
     Scaffold(modifier = Modifier.weight(1f).fillMaxHeight(),
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
-            if (tabletWindow || !expandedPlayer || playback.track == null || !playerFullyOpen) {
+            if (showBottomBar) {
                 Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp),
                     contentAlignment = Alignment.Center) {
                     Column(Modifier.widthIn(max = 448.dp).fillMaxWidth().padding(bottom = 8.dp),
@@ -385,25 +431,32 @@ fun MusicScreen(
                         if (playback.track != null && !dockedPlayer) {
                             CompactPlayer(playback, onTogglePlayback, onNext = onNext, onPrevious = onPrevious,
                                 onExpand = { settlePlayer(true, 0f) },
+                                backdrop = backdrop,
                                 modifier = Modifier.onGloballyPositioned { coordinates ->
                                     playerMotion.anchor = Rect(coordinates.positionInRoot(), coordinates.size.toSize())
                                 }.graphicsLayer { alpha = if (!tabletWindow && playerMotion.progress > 0f) 0f else 1f }
                                     .playerSwipe(playerMotion, expanded = false, settle = settlePlayer))
                         }
-                        MusicBottomNavigation(destination, navigate)
+                        MusicBottomNavigation(destination, navigate, backdrop)
                     }
                 }
             }
         }) { insets ->
-        Box(Modifier.fillMaxSize().musicContentFade(destination)
+        val source = if (backdrop == null) Modifier else Modifier.hazeSource(backdrop)
+        Box(Modifier.fillMaxSize().then(source).musicContentFade(destination)
+            .graphicsLayer { alpha = if (showLibrary) libraryContentAlpha.value.coerceIn(0f, 1f) else 1f }
             .collectionMotion(openedCatalog?.id ?: searchCollectionId.takeIf { destination == "Search" }), contentAlignment = Alignment.TopCenter) {
+        val artwork = collectionArtwork.value.takeIf { !showLibrary || libraryDetail || openedCatalog != null }
+        val showLibraryChrome = !libraryDetail || !LocalMusicAppearance.current.translucent
+        artwork?.let { CollectionArtworkBackdrop(it, Modifier.matchParentSize()) }
+        CompositionLocalProvider(LocalCollectionArtwork provides collectionArtwork) {
         Column(Modifier.fillMaxHeight().padding(
             start = insets.calculateStartPadding(androidx.compose.ui.platform.LocalLayoutDirection.current),
             top = insets.calculateTopPadding(),
             end = insets.calculateEndPadding(androidx.compose.ui.platform.LocalLayoutDirection.current),
         ).widthIn(max = if (wideWindow && showHome) 1100.dp else 720.dp).fillMaxWidth()
             .padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (if (showLibrary && openedCatalog == null) showLibraryChrome else artwork == null) Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(if (showHome) stringResource(R.string.app_name) else destination,
                     style = if (showHome) LocalMusicTypeStyles.current.brandTitle else MaterialTheme.typography.titleLarge)
@@ -419,7 +472,7 @@ fun MusicScreen(
                     Icon(painterResource(R.drawable.ic_account), "Account")
                 }
             }
-            if (openedCatalog == null && showLibrary) {
+            if (showLibraryChrome && openedCatalog == null && showLibrary) {
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("YouTube Music", "Downloads").forEach { section ->
                         FilterChip(selected = librarySection == section, onClick = { librarySection = section },
@@ -489,9 +542,13 @@ fun MusicScreen(
                     collectionDownload = { item, page -> collectionDownloadButton(item, page, false) },
                     queueCollection = { item, page, next -> queueCollection(item, page, false, next) },
                     onBack = {
-                        openedCatalog = null
-                        settlePlayer(returnToPlayer && playback.track != null, 0f)
-                        returnToPlayer = false
+                        if (returnToPlayer && playback.track != null && seed != null) {
+                            settlePlayer(true, 0f)
+                        } else {
+                            openedCatalog = null
+                            settlePlayer(returnToPlayer && playback.track != null, 0f)
+                            returnToPlayer = false
+                        }
                     }, modifier = Modifier.weight(1f).fillMaxWidth())
             } else if (showHome && !online) {
                 OfflineNotice(onOpenDownloads = openDownloads)
@@ -506,6 +563,7 @@ fun MusicScreen(
                     modifier = Modifier.weight(1f).fillMaxWidth())
             } else if (showAccountLibrary) {
                 AccountPanel(account, accountActions, playbackConnected = playback.connected,
+                    onBack = { returnFromLibraryDetail(accountActions.back) },
                     onPlaySongs = onPlayPlaylist, songOptions = { track, play, extra -> CollectionSongOptions(track, play, extra) },
                     collectionDownload = { item, page -> collectionDownloadButton(item, page, true) },
                     queueCollection = { item, page, next -> queueCollection(item, page, true, next) },
@@ -524,7 +582,10 @@ fun MusicScreen(
                 DownloadsPanel(downloads, playback, onPlayDownloadedPlaylist, onDownload, onRemoveDownload,
                     { track, play -> CollectionSongOptions(track, play) },
                     insets.calculateBottomPadding(),
-                    Modifier.weight(1f).fillMaxWidth())
+                    selected = selectedDownload,
+                    onSelect = { selectedDownload = it },
+                    onBack = { returnFromLibraryDetail { selectedDownload = null } },
+                    modifier = Modifier.weight(1f).fillMaxWidth())
             } else LazyColumn(Modifier.weight(1f).fillMaxWidth()
                 .consumeWindowInsets(PaddingValues(bottom = insets.calculateBottomPadding())),
                 state = searchResultsScroll,
@@ -645,9 +706,16 @@ fun MusicScreen(
             }
             Spacer(Modifier.height(4.dp))
         }
+        }
     }
     }
-    if (dockedPlayer) {
+    if (tabletWindow) AnimatedVisibility(
+        visible = dockedPlayer,
+        enter = expandHorizontally(MaterialTheme.motionScheme.defaultSpatialSpec(), expandFrom = Alignment.End) +
+            fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
+        exit = shrinkHorizontally(MaterialTheme.motionScheme.defaultSpatialSpec(), shrinkTowards = Alignment.End) +
+            fadeOut(MaterialTheme.motionScheme.defaultEffectsSpec()),
+    ) {
         playback.track?.let { track ->
             Surface(
                 Modifier.width(playerPaneWidth)
@@ -682,7 +750,7 @@ fun MusicScreen(
                     val p = playerMotion.progress
                     alpha = ((p - 0.24f) / 0.62f).coerceIn(0f, 1f)
                     translationY = (playerMotion.anchor?.top ?: size.height) * (1f - p) * 0.58f
-                }.statusBarsPadding()) {
+                }) {
                     CompositionLocalProvider(LocalContentColor provides colors.onSurface) {
                         playerContent(currentTrack, false)
                     }

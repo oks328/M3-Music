@@ -19,6 +19,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.oks328.m3music.R
 import io.github.oks328.m3music.playback.PlaybackState
+import io.github.oks328.m3music.ui.theme.LocalMusicAppearance
 import io.github.oks328.m3music.ui.theme.LocalMusicTypeStyles
 
 @Composable
@@ -30,6 +31,7 @@ internal fun CompactPlayer(
     modifier: Modifier = Modifier,
     inTransform: Boolean = false,
     onPrevious: () -> Unit = {},
+    backdrop: dev.chrisbanes.haze.HazeState? = null,
 ) {
     val track = state.track ?: return
     val (swipe, swipeLayer, _, skipNext) = rememberTrackSwipe(
@@ -39,10 +41,15 @@ internal fun CompactPlayer(
     val motion = MaterialTheme.motionScheme
     val actionCorner by animateDpAsState(if (state.playing) 16.dp else 24.dp, motion.fastSpatialSpec(),
         label = "Mini-player control shape")
-    Surface(onClick = onExpand, shape = RoundedCornerShape(CompactPlayerCorner),
-        color = if (inTransform) androidx.compose.ui.graphics.Color.Transparent else colors.secondaryContainer,
+    val frosted = LocalMusicAppearance.current.translucent && !inTransform
+    val shape = RoundedCornerShape(CompactPlayerCorner)
+    Surface(onClick = onExpand, shape = shape,
+        border = if (frosted) frostedEdge() else null,
+        color = if (inTransform || backdrop != null) androidx.compose.ui.graphics.Color.Transparent else colors.secondaryContainer,
         contentColor = colors.onSecondaryContainer,
-        modifier = modifier.then(if (inTransform) Modifier else swipe).fillMaxWidth().semantics { contentDescription = "Open now playing" }) {
+        modifier = modifier.then(if (inTransform) Modifier else swipe).fillMaxWidth()
+            .frostedBackdrop(backdrop, shape, colors.secondaryContainer)
+            .semantics { contentDescription = "Open now playing" }) {
         BoxWithConstraints {
             val showNext = maxWidth >= 350.dp && LocalDensity.current.fontScale <= 1.2f && state.canNext
             Column {

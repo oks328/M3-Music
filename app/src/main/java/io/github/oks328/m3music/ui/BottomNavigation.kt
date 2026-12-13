@@ -16,12 +16,19 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.oks328.m3music.R
+import io.github.oks328.m3music.ui.theme.LocalMusicAppearance
 import io.github.oks328.m3music.ui.theme.LocalMusicTypeStyles
 
 @Composable
-internal fun MusicBottomNavigation(destination: String, onNavigate: (String) -> Unit) {
-    Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shadowElevation = 2.dp) {
+internal fun MusicBottomNavigation(destination: String, onNavigate: (String) -> Unit,
+    backdrop: dev.chrisbanes.haze.HazeState? = null,
+) {
+    val shape = RoundedCornerShape(28.dp)
+    val tint = MaterialTheme.colorScheme.surfaceContainerHigh
+    Surface(modifier = Modifier.fillMaxWidth().frostedBackdrop(backdrop, shape, tint, strongerFrost = true),
+        shape = shape, color = if (backdrop != null) Color.Transparent else tint,
+        border = if (LocalMusicAppearance.current.translucent) frostedEdge() else null,
+        shadowElevation = if (backdrop == null) 2.dp else 0.dp) {
         BoxWithConstraints {
             val fontScale = LocalDensity.current.fontScale
             val horizontal = maxWidth >= 354.dp && fontScale <= 1.15f

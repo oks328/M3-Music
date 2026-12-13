@@ -27,7 +27,12 @@ private val Dark = darkColorScheme(
     outline = Color(0xFF9B8D9E), outlineVariant = Color(0xFF504655),
 )
 
-data class MusicAppearance(val wallpaperColors: Boolean = false, val changeWallpaperColors: (Boolean) -> Unit = {})
+data class MusicAppearance(
+    val wallpaperColors: Boolean = false,
+    val changeWallpaperColors: (Boolean) -> Unit = {},
+    val translucent: Boolean = false,
+    val changeTranslucent: (Boolean) -> Unit = {},
+)
 val LocalMusicAppearance = staticCompositionLocalOf { MusicAppearance() }
 
 @Composable
@@ -38,13 +43,24 @@ fun M3MusicTheme(darkTheme: Boolean = isSystemInDarkTheme(), dynamicColor: Boole
     val type = remember(context.assets, density) { MusicTypeStyles.get(context.assets, density) }
     val preferences = remember { context.getSharedPreferences("appearance", android.content.Context.MODE_PRIVATE) }
     var useWallpaper by remember { mutableStateOf(preferences.getBoolean("wallpaperColors", true)) }
+    var translucent by remember { mutableStateOf(preferences.getBoolean("translucentPlayer", false)) }
     val dynamic = dynamicColor ?: useWallpaper
     val colors = if (dynamic && Build.VERSION.SDK_INT >= 31) {
         if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
     } else if (darkTheme) Dark else Light
-    CompositionLocalProvider(LocalMusicAppearance provides MusicAppearance(dynamic) {
-        useWallpaper = it; preferences.edit().putBoolean("wallpaperColors", it).apply()
-    }, LocalMusicTypeStyles provides type) {
+    val appearance = MusicAppearance(
+        wallpaperColors = dynamic,
+        changeWallpaperColors = {
+            useWallpaper = it
+            preferences.edit().putBoolean("wallpaperColors", it).apply()
+        },
+        translucent = translucent,
+        changeTranslucent = {
+            translucent = it
+            preferences.edit().putBoolean("translucentPlayer", it).apply()
+        },
+    )
+    CompositionLocalProvider(LocalMusicAppearance provides appearance, LocalMusicTypeStyles provides type) {
         MaterialExpressiveTheme(colorScheme = colors, motionScheme = MotionScheme.expressive(), typography = type.typography, content = content)
     }
 }

@@ -9,7 +9,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
@@ -31,10 +30,12 @@ internal fun DownloadsPanel(
     onRemove: (String) -> Unit,
     songOptions: @Composable (Track, () -> Unit) -> Unit,
     bottomClearance: Dp,
+    selected: String?,
+    onSelect: (String) -> Unit,
+    onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var selected by rememberSaveable { mutableStateOf<String?>(null) }
-    BackHandler(selected != null) { selected = null }
+    BackHandler(selected != null, onBack = onBack)
     val entries = downloads.items.associateBy { it.track.id }
     val allSongs = downloads.items.filter { it.status == DownloadStatus.COMPLETED }
     val collection = downloads.albums.firstOrNull { "album:${it.id}" == selected || it.id == selected }
@@ -68,32 +69,34 @@ internal fun DownloadsPanel(
     val panelModifier = modifier.collectionMotion(selected)
     key(selected) {
         val detailScroll = rememberLazyListState()
-        LazyColumn(panelModifier, state = if (selected == null) overviewScroll else detailScroll, verticalArrangement = Arrangement.spacedBy(4.dp),
-            contentPadding = PaddingValues(bottom = bottomClearance + 16.dp)) {
-            downloads.error?.let { message -> item { Text(message, color = MaterialTheme.colorScheme.error) } }
-            if (downloads.loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-            if (viewingSongs || collection != null) {
-                item {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        CollectionTopActions(onBack = { selected = null })
-                        LibraryCollectionTitle(collection?.title ?: "Downloaded Songs", collection?.artworkUrl,
-                            subtitle = collection?.artist.orEmpty(), metadata = offlineSongCount(songs.size),
-                            offline = true, showArtwork = collection?.artworkUrl != null)
-                        CollectionPlaybackButtons(songs, false, playback.connected, onPlayPlaylist)
-                        Spacer(Modifier.height(4.dp))
+        CollectionArtworkLayout(collection?.artworkUrl, panelModifier, detailScroll, offline = true) { listModifier ->
+            LazyColumn(listModifier, state = if (selected == null) overviewScroll else detailScroll, verticalArrangement = Arrangement.spacedBy(4.dp),
+                contentPadding = PaddingValues(bottom = bottomClearance + 16.dp)) {
+                downloads.error?.let { message -> item { Text(message, color = MaterialTheme.colorScheme.error) } }
+                if (downloads.loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+                if (viewingSongs || collection != null) {
+                    item {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            CollectionTopActions(onBack)
+                            LibraryCollectionTitle(collection?.title ?: "Downloaded Songs", collection?.artworkUrl,
+                                subtitle = collection?.artist.orEmpty(), metadata = offlineSongCount(songs.size),
+                                offline = true, showArtwork = collection?.artworkUrl != null)
+                            CollectionPlaybackButtons(songs, false, playback.connected, onPlayPlaylist)
+                            Spacer(Modifier.height(4.dp))
+                        }
                     }
+                    if (detail.isEmpty() && !downloads.loading) item { Text("Songs appear here when they’re available.") }
+                    items(detail, key = { it.track.id }) { downloadRow(it) }
+                } else {
+                    item {
+                        LibraryCollectionRow("Downloaded Songs", offlineSongCount(allSongs.size), artwork = null,
+                            fallbackIcon = R.drawable.ic_download, featured = true, onClick = { onSelect("songs") })
+                    }
+                    downloadedGroups("Playlists", "playlist", downloads.playlists, entries, onSelect)
+                    downloadedGroups("Albums", "album", downloads.albums, entries, onSelect)
+                    if (outstanding.isNotEmpty()) item { DownloadSectionTitle("In progress") }
+                    items(outstanding, key = { it.track.id }) { downloadRow(it) }
                 }
-                if (detail.isEmpty() && !downloads.loading) item { Text("Songs appear here when they’re available.") }
-                items(detail, key = { it.track.id }) { downloadRow(it) }
-            } else {
-                item {
-                    LibraryCollectionRow("Downloaded Songs", offlineSongCount(allSongs.size), artwork = null,
-                        fallbackIcon = R.drawable.ic_download, featured = true, onClick = { selected = "songs" })
-                }
-                downloadedGroups("Playlists", "playlist", downloads.playlists, entries) { selected = it }
-                downloadedGroups("Albums", "album", downloads.albums, entries) { selected = it }
-                if (outstanding.isNotEmpty()) item { DownloadSectionTitle("In progress") }
-                items(outstanding, key = { it.track.id }) { downloadRow(it) }
             }
         }
     }
