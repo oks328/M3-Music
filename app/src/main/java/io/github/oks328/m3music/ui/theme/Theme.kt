@@ -35,6 +35,9 @@ data class MusicAppearance(
 )
 val LocalMusicAppearance = staticCompositionLocalOf { MusicAppearance() }
 
+internal fun musicDarkColorScheme(context: android.content.Context, wallpaperColors: Boolean): ColorScheme =
+    if (wallpaperColors && Build.VERSION.SDK_INT >= 31) dynamicDarkColorScheme(context) else Dark
+
 @Composable
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 fun M3MusicTheme(darkTheme: Boolean = isSystemInDarkTheme(), dynamicColor: Boolean? = null, content: @Composable () -> Unit) {
@@ -45,9 +48,9 @@ fun M3MusicTheme(darkTheme: Boolean = isSystemInDarkTheme(), dynamicColor: Boole
     var useWallpaper by remember { mutableStateOf(preferences.getBoolean("wallpaperColors", true)) }
     var translucent by remember { mutableStateOf(preferences.getBoolean("translucentPlayer", false)) }
     val dynamic = dynamicColor ?: useWallpaper
-    val colors = if (dynamic && Build.VERSION.SDK_INT >= 31) {
-        if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-    } else if (darkTheme) Dark else Light
+    val colors = if (darkTheme) musicDarkColorScheme(context, dynamic)
+        else if (dynamic && Build.VERSION.SDK_INT >= 31) dynamicLightColorScheme(context)
+        else Light
     val appearance = MusicAppearance(
         wallpaperColors = dynamic,
         changeWallpaperColors = {

@@ -16,6 +16,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.graphics.Brush
 import io.github.oks328.m3music.ui.theme.LocalMusicAppearance
+import io.github.oks328.m3music.ui.theme.musicDarkColorScheme
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.text.style.TextOverflow
@@ -73,11 +78,17 @@ internal fun ExpressivePlayer(state: PlaybackState, favorite: Boolean, onToggle:
     val queueVisible = panel == PlayerPanel.QUEUE
     val showingPlayer = panel == PlayerPanel.PLAYER
     BackHandler(!showingPlayer) { panel = PlayerPanel.PLAYER }
-    val translucent = LocalMusicAppearance.current.translucent
+    val appearance = LocalMusicAppearance.current
+    val translucent = appearance.translucent
+    val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
+    val artworkColors = remember(context, appearance.wallpaperColors) {
+        musicDarkColorScheme(context, appearance.wallpaperColors)
+    }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val showBackdrop = translucent && track.artworkUrl != null
         val showCoverClearly = maxHeight > maxWidth
+        val immersiveCover = showBackdrop && showCoverClearly
         val panelTint by animateFloatAsState(
             targetValue = if (showingPlayer) 0f else 1f,
             animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
@@ -92,29 +103,67 @@ internal fun ExpressivePlayer(state: PlaybackState, favorite: Boolean, onToggle:
             FrostedArtwork(track.artworkUrl, Modifier.matchParentSize(),
                 offline = state.offline || downloadEntry?.status == DownloadStatus.COMPLETED,
                 preserveTop = showCoverClearly,
-                sharpLayerAlpha = { 1f - panelTint })
+                sharpLayerAlpha = { 1f - panelTint },
+                sharpFadeStart = if (showCoverClearly) 0.48f else 0.43f,
+                sharpFadeEnd = if (showCoverClearly) 0.68f else 0.72f)
             val base = colors.surface
-            Box(Modifier.matchParentSize().background(Brush.verticalGradient(
-                0f to base.copy(alpha = if (showCoverClearly) 0.80f else 0.96f - 0.16f * panelTint),
-                0.22f to base.copy(alpha = if (showCoverClearly) 0.16f + 0.56f * panelTint else 0.96f - 0.24f * panelTint),
-                0.62f to base.copy(alpha = if (showCoverClearly) 0.78f + 0.06f * panelTint else 0.95f - 0.11f * panelTint),
-                1f to base.copy(alpha = 1f - 0.08f * panelTint),
-            )))
+            if (immersiveCover) {
+                val scrimBase = artworkColors.surface
+                Box(Modifier.matchParentSize().background(Brush.verticalGradient(
+                    0f to Color.Black.copy(alpha = 0.56f * (1f - panelTint)),
+                    0.10f to Color.Black.copy(alpha = 0.36f * (1f - panelTint)),
+                    0.20f to Color.Transparent,
+                    0.46f to Color.Transparent,
+                    0.62f to scrimBase.copy(alpha = 0.48f * (1f - panelTint)),
+                    0.82f to scrimBase.copy(alpha = 0.70f * (1f - panelTint)),
+                    1f to scrimBase.copy(alpha = 0.80f * (1f - panelTint)),
+                )))
+                if (panelTint > 0f) {
+                    Box(Modifier.matchParentSize().background(Brush.verticalGradient(
+                        0f to base.copy(alpha = 0.80f * panelTint),
+                        0.22f to base.copy(alpha = 0.72f * panelTint),
+                        0.62f to base.copy(alpha = 0.84f * panelTint),
+                        1f to base.copy(alpha = 0.92f * panelTint),
+                    )))
+                }
+            } else {
+                Box(Modifier.matchParentSize().background(Brush.verticalGradient(
+                    0f to base.copy(alpha = 0.96f - 0.16f * panelTint),
+                    0.22f to base.copy(alpha = 0.96f - 0.24f * panelTint),
+                    0.62f to base.copy(alpha = 0.95f - 0.11f * panelTint),
+                    1f to base.copy(alpha = 1f - 0.08f * panelTint),
+                )))
+            }
             if (queueTint > 0f) {
                 Box(Modifier.matchParentSize().background(base.copy(alpha = 0.70f * queueTint)))
             }
         }
+        val useImmersiveHeader = immersiveCover && showingPlayer
+        val headerColor = if (useImmersiveHeader) Color.White else colors.onSurface
+        val headerStyle = if (useImmersiveHeader) {
+            MaterialTheme.typography.titleLarge.copy(
+                shadow = Shadow(Color.Black.copy(alpha = 0.65f), Offset(0f, 1f), 10f)
+            )
+        } else MaterialTheme.typography.titleLarge
         Column(Modifier.fillMaxSize().then(swipeModifier(showingPlayer))
             .then(if (edgeToEdge) Modifier.statusBarsPadding() else Modifier)
             .padding(horizontal = 24.dp).navigationBarsPadding()) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(top = if (useImmersiveHeader) 4.dp else 0.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(if (useImmersiveHeader) 8.dp else 0.dp)) {
                 if (!showingPlayer) BackIconButton(onClick = { panel = PlayerPanel.PLAYER }, description = "Back to player")
-                else IconButton(onClick = onClose) { Icon(painterResource(R.drawable.ic_collapse), "Close now playing") }
+                else IconButton(
+                    onClick = onClose,
+                    colors = if (useImmersiveHeader) IconButtonDefaults.iconButtonColors(
+                        containerColor = Color.Black.copy(alpha = 0.36f),
+                        contentColor = Color.White,
+                    ) else IconButtonDefaults.iconButtonColors(),
+                ) { Icon(painterResource(R.drawable.ic_collapse), "Close now playing") }
                 Text(when (panel) {
                     PlayerPanel.PLAYER -> "Now playing"
                     PlayerPanel.QUEUE -> if (state.shuffle) "Queue" else "Up next"
                     PlayerPanel.LYRICS -> "Lyrics"
-                }, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                }, style = headerStyle, color = headerColor, modifier = Modifier.weight(1f))
                 if (queueVisible && onSaveQueue != null && state.queue.isNotEmpty()) {
                     IconButton(onClick = onSaveQueue) {
                         Icon(painterResource(R.drawable.ic_add_playlist), "Save queue as playlist")
@@ -250,7 +299,7 @@ internal fun ExpressivePlayer(state: PlaybackState, favorite: Boolean, onToggle:
                                     val action = Modifier.weight(1f).heightIn(min = 48.dp)
                                     val actionPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
                                 val actionColors = ButtonDefaults.filledTonalButtonColors(
-                                    containerColor = colors.secondaryContainer.copy(alpha = if (translucent) 0.78f else 1f),
+                                    containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = if (translucent) 0.72f else 1f),
                                 )
                                     FilledTonalButton(onClick = { panel = PlayerPanel.QUEUE }, action, shape = leading,
                                         colors = actionColors, contentPadding = actionPadding) {
@@ -301,24 +350,33 @@ internal fun ExpressivePlayer(state: PlaybackState, favorite: Boolean, onToggle:
                                 }
                             }
                         }
-                        if (wide) {
-                            Row(Modifier.widthIn(max = 1100.dp).fillMaxSize(),
-                                horizontalArrangement = Arrangement.spacedBy(24.dp),
-                                verticalAlignment = Alignment.CenterVertically) {
-                                artwork(Modifier.weight(1f).fillMaxHeight())
-                                Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
-                                    verticalArrangement = Arrangement.Center,
+                        val playerBody: @Composable () -> Unit = {
+                            if (wide) {
+                                Row(Modifier.widthIn(max = 1100.dp).fillMaxSize(),
+                                    horizontalArrangement = Arrangement.spacedBy(24.dp),
+                                    verticalAlignment = Alignment.CenterVertically) {
+                                    artwork(Modifier.weight(1f).fillMaxHeight())
+                                    Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
+                                        verticalArrangement = Arrangement.Center,
+                                        horizontalAlignment = Alignment.CenterHorizontally) {
+                                        controls()
+                                    }
+                                }
+                            } else {
+                                Column(Modifier.widthIn(max = 520.dp).fillMaxSize(), verticalArrangement = Arrangement.Center,
                                     horizontalAlignment = Alignment.CenterHorizontally) {
+                                    artwork(Modifier.fillMaxWidth().weight(1f, fill = !tallTablet))
                                     controls()
                                 }
                             }
-                        } else {
-                            Column(Modifier.widthIn(max = 520.dp).fillMaxSize(), verticalArrangement = Arrangement.Center,
-                                horizontalAlignment = Alignment.CenterHorizontally) {
-                                artwork(Modifier.fillMaxWidth().weight(1f, fill = !tallTablet))
-                                controls()
-                            }
                         }
+                        if (immersiveCover) {
+                            MaterialTheme(colorScheme = artworkColors) {
+                                CompositionLocalProvider(LocalContentColor provides artworkColors.onSurface) {
+                                    playerBody()
+                                }
+                            }
+                        } else playerBody()
                     }
                 }
             }
