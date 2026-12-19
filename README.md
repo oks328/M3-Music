@@ -38,9 +38,9 @@ YouTube.
 Choose **M3 Expressive** or **Artwork** in Settings → Appearance. Artwork uses
 edge-to-edge covers in the player and on artist, album, and playlist pages.
 
-## Install M3 MUSIC 1.6.0
+## Install M3 MUSIC 1.6.1
 
-Download [M3 MUSIC 1.6.0](https://github.com/oks328/M3-Music/releases/download/v1.6.0/M3-MUSIC-1.6.0.apk).
+Download [M3 MUSIC 1.6.1](https://github.com/oks328/M3-Music/releases/download/v1.6.1/M3-MUSIC-1.6.1.apk).
 It updates the previous stable APK in place. Switching from a debug-signed
 testing APK requires uninstalling it first, which removes that installation’s
 downloads and saved sign-in.
